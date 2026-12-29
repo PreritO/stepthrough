@@ -16,7 +16,7 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; touch-action: none; overscroll-behavior: none; }
   body { background: linear-gradient(#8fa6cf, #b4bfd8 62%, #a69c9a 74%, #c3bbb1); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; -webkit-user-select: none; user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; -webkit-user-select: none; user-select: none; }
   /* the photo itself, laid exactly where the world's first view will be: filling the window, cropped about its middle. It drifts slowly inwards for as
      long as it takes; the browser does that by itself, however busy the script is. The world's first view is drawn just as much larger, see main.js */
   .photo { position: fixed; inset: 0; overflow: hidden; pointer-events: none; transition: opacity 1.1s ease-in-out; }

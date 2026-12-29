@@ -42,6 +42,7 @@ for (const k of ['error', 'warn']) { const was = console[k]; console[k] = (...a)
 const wait = t => new Promise(r => setTimeout(r, t)); addEventListener('load', async () => {
   while (!window.world?.ready) await wait(50)
   let next = await say('ready ' + (performance.now() / 1000).toFixed(1)), last; await wait(2500)
+  const c = document.querySelector('canvas')?.getBoundingClientRect(); if (c && (Math.abs(c.height - innerHeight) > 1 || Math.abs(c.width - innerWidth) > 1)) say('error: the canvas is ' + [c.width, c.height].map(Math.round).join('x') + ' but the window is ' + innerWidth + 'x' + innerHeight + ', so the world is stretched and cut off. In Safari 100vh is taller than the window')
   while (next !== 'end') { if (next && next.at !== last) { last = next.at; next.view === 'photo' ? world.photoView() : world.setView(...next.view.split(',').map(Number)); await wait(1000); next = await say('shown ' + last) } else { await wait(100); next = await say('waiting') } }
   say('stats ' + JSON.stringify(world.stats?.() ?? {}))
 })</script>`

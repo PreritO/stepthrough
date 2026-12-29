@@ -25,6 +25,7 @@ The photo already holds perfect materials and perfect light. Use them.
 - **No change as you come near.** Where the photo gives way to something sharper up close, colour, brightness, shape and material must stay the same. Check it as a row of pictures while walking up to the two or three things people will walk up to first.
 - **Alive, barely.** Cloth and wires stir, clouds drift, dust hangs in the sun, light moves on glass and metal, a flame flickers; only what the photo has or must have. Sound made in code (the room's own quiet or the street, wind, footsteps that change with the ground and with the size of the room), from the first touch. People only if they can look real; an empty place beats a dummy.
 - **Reflections that are right.** Glass, metal, paint and polished wood reflect this place, softly, and never pure black.
+- **Fits the window exactly.** The canvas and the opening photo cover the same box, `position: fixed; inset: 0` at 100% by 100%, never `100vh`: in Safari that is taller than the window, which stretches the world and shows everything twice while the photo fades.
 - **Runs on an iPhone in Safari** at 60 frames a second, WebGL 2 only. Limits: 2 ms for any view with `cost`; 1.5 million triangles and 250 draw calls in view; 215 MB of textures; the page's memory at most 600 MB while loading and 350 MB after (`safari` prints it); ready within 10 seconds. Pixel ratio at most 2, lowering itself on a slower phone.
 - **Comes back.** After the phone was locked or another app was open, the visitor stands where they stood.
 
