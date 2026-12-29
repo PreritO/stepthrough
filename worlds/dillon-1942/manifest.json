@@ -1,0 +1,16 @@
+{
+  "name": "Dillon, Montana, August 1942",
+  "short_name": "Dillon 1942",
+  "description": "Step into a photograph of a street corner in Montana, taken in August 1942.",
+  "start_url": "index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#8fa6cf",
+  "theme_color": "#8fa6cf",
+  "icons": [
+    { "src": "tex/icon-180.jpg", "sizes": "180x180", "type": "image/jpeg" },
+    { "src": "tex/icon.jpg", "sizes": "512x512", "type": "image/jpeg" }
+  ]
+}

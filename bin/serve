@@ -1,0 +1,28 @@
+#!/usr/bin/env node
+// bin/serve <world>          open a world on this computer
+// bin/serve <world> --wifi   also on your phone. Anyone on the same Wi-Fi can open it while this runs. Ctrl-C stops it.
+// Only what the page needs is served: no other worlds, no original photo, no logs, no test pictures.
+import http from 'node:http'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+const root = fs.realpathSync(path.resolve(import.meta.dirname, '..')), [world, flag] = process.argv.slice(2), port = 8042
+if (!/^[\w-]+$/.test(world ?? '') || !fs.existsSync(path.join(root, 'worlds', world, 'index.html'))) { console.log('Which world? bin/serve <world> [--wifi]'); process.exit(1) }
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' }
+const home = path.join(root, 'worlds', world) + path.sep, three = path.join(root, 'vendor/three') + path.sep
+
+http.createServer((ask, reply) => {
+  const no = () => { reply.writeHead(404); reply.end('Not here') }
+  let where; try { where = decodeURIComponent(ask.url.split('?')[0]) } catch { return no() }
+  if (where === '/') { reply.writeHead(302, { location: `/worlds/${world}/` }); return reply.end() }
+  let file = path.join(root, where.endsWith('/') ? where + 'index.html' : where)
+  try { file = fs.realpathSync(file) } catch { return no() }
+  const inWorld = file.startsWith(home) && !/^(shots\/|original\.)/.test(file.slice(home.length))
+  if (!['GET', 'HEAD'].includes(ask.method) || !(inWorld || file.startsWith(three)) || !types[path.extname(file)] || !fs.statSync(file).isFile()) return no()
+  reply.writeHead(200, { 'content-type': types[path.extname(file)], 'content-length': fs.statSync(file).size, 'cache-control': 'no-cache' })
+  ask.method === 'HEAD' ? reply.end() : fs.createReadStream(file).pipe(reply)
+}).listen(port, flag === '--wifi' ? '0.0.0.0' : '127.0.0.1', () => {
+  console.log(`This computer: http://localhost:${port}`)
+  if (flag === '--wifi') for (const a of Object.values(os.networkInterfaces()).flat()) if (a.family === 'IPv4' && !a.internal) console.log(`Phone, same Wi-Fi: http://${a.address}:${port}`)
+}).on('error', e => { console.log(e.code === 'EADDRINUSE' ? `Already running, or port ${port} is taken.` : e.message); process.exit(1) })

@@ -1,0 +1,5 @@
+worlds/*/shots/
+worlds/*/build.log
+worlds/*/original.jpg
+node_modules/
+.DS_Store
