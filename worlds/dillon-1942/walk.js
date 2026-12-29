@@ -52,17 +52,18 @@ export function buildHands(canvas) {
 }
 
 export function buildEars() {
-  let ctx, noise
+  let ctx, noise, all
   const start = () => {
     if (ctx) { if (ctx.state !== 'running') ctx.resume(); return }          // (an iPhone lets sound begin when a finger is lifted, not when it is put down; and after a call it wants to be asked again)
     ctx = new (window.AudioContext ?? window.webkitAudioContext)()
+    all = ctx.createGain(); all.gain.value = 3.6; const top = ctx.createDynamicsCompressor(); top.threshold.value = -14; top.ratio.value = 6; top.attack.value = 0.002; top.release.value = 0.12; all.connect(top).connect(ctx.destination)
     const n = ctx.sampleRate * 4; noise = ctx.createBuffer(1, n, ctx.sampleRate); const d = noise.getChannelData(0)
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1
     const bed = (type, hz, q, level, sway, period) => {
       const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true
       const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = hz; f.Q.value = q
       const g = ctx.createGain(); g.gain.value = level; const l = ctx.createOscillator(), a = ctx.createGain(); l.frequency.value = 1 / period; a.gain.value = level * sway
-      l.connect(a).connect(g.gain); s.connect(f).connect(g).connect(ctx.destination); s.start(0, Math.random() * 3); l.start()
+      l.connect(a).connect(g.gain); s.connect(f).connect(g).connect(all); s.start(0, Math.random() * 3); l.start()
     }
     bed('lowpass', 260, 0.4, 0.05, 0.6, 9); bed('bandpass', 620, 0.5, 0.012, 0.8, 14); bed('lowpass', 90, 0.7, 0.09, 0.3, 23)
     const pass = () => {                                    // a car going by a few streets away
@@ -70,7 +71,7 @@ export function buildEars() {
       const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner?.()
       s.buffer = noise; s.loop = true; f.type = 'lowpass'; f.frequency.setValueAtTime(140, t); f.frequency.linearRampToValueAtTime(320, t + 5); f.frequency.linearRampToValueAtTime(120, t + 11)
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.045, t + 5); g.gain.linearRampToValueAtTime(0, t + 11); s.connect(f).connect(g)
-      if (p) { p.pan.setValueAtTime(-0.8, t); p.pan.linearRampToValueAtTime(0.8, t + 11); g.connect(p).connect(ctx.destination) } else g.connect(ctx.destination)
+      if (p) { p.pan.setValueAtTime(-0.8, t); p.pan.linearRampToValueAtTime(0.8, t + 11); g.connect(p).connect(all) } else g.connect(all)
       s.start(t); s.stop(t + 11.2); setTimeout(pass, 22000 + Math.random() * 40000)
     }
     setTimeout(pass, 6000); setTimeout(twitter, 2500)
@@ -81,14 +82,14 @@ export function buildEars() {
     const hit = (at, hz, q, level, long) => {
       const t = ctx.currentTime + at, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain()
       s.buffer = noise; f.type = 'bandpass'; f.frequency.value = hz * (0.88 + Math.random() * 0.24); f.Q.value = q
-      g.gain.setValueAtTime(level * (hard ? 1.5 : 1), t); g.gain.exponentialRampToValueAtTime(0.0004, t + long); s.connect(f).connect(g).connect(ctx.destination); s.start(t, Math.random() * 3, long + 0.02)
+      g.gain.setValueAtTime(level * (hard ? 1.5 : 1), t); g.gain.exponentialRampToValueAtTime(0.0004, t + long); s.connect(f).connect(g).connect(all); s.start(t, Math.random() * 3, long + 0.02)
     }
-    if (ground === 'gravel') for (let i = 0; i < 6; i++) hit(i * 0.018 + Math.random() * 0.012, 2300 + Math.random() * 1500, 1.4, 0.035, 0.05)
-    if (ground === 'walk') { hit(0, 900, 1.6, 0.06, 0.05); hit(0.07, 1500, 1.2, 0.022, 0.05) }
-    if (ground === 'road') { hit(0, 520, 0.9, 0.06, 0.07); hit(0.03, 2400, 0.9, 0.014, 0.08) }
+    if (ground === 'gravel') for (let i = 0; i < 6; i++) hit(i * 0.018 + Math.random() * 0.012, 2300 + Math.random() * 1500, 1.4, 0.080, 0.05)
+    if (ground === 'walk') { hit(0, 900, 1.6, 0.14, 0.05); hit(0.07, 1500, 1.2, 0.05, 0.05) }
+    if (ground === 'road') { hit(0, 520, 0.9, 0.14, 0.07); hit(0.03, 2400, 0.9, 0.035, 0.08) }
   }
   // sounds from somewhere: quieter the farther off, and from the side they are on
-  const out = (level, side) => { const g = ctx.createGain(), p = ctx.createStereoPanner?.(); g.gain.value = level; if (p) { p.pan.value = side; g.connect(p).connect(ctx.destination) } else g.connect(ctx.destination); return g }
+  const out = (level, side) => { const g = ctx.createGain(), p = ctx.createStereoPanner?.(); g.gain.value = level; if (p) { p.pan.value = side; g.connect(p).connect(all) } else g.connect(all); return g }
   const chirp = (to, t, hz) => {          // a sparrow's note goes up a little and falls off fast
     const o = ctx.createOscillator(), g = ctx.createGain(), long = 0.055 + Math.random() * 0.05; o.type = 'sine'; o.frequency.setValueAtTime(hz * 0.86, t); o.frequency.exponentialRampToValueAtTime(hz * 1.12, t + long * 0.35); o.frequency.exponentialRampToValueAtTime(hz * 0.72, t + long)
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + long * 0.25); g.gain.exponentialRampToValueAtTime(0.0008, t + long); o.connect(g).connect(to); o.start(t); o.stop(t + long + 0.02)

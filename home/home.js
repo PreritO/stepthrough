@@ -1,26 +1,26 @@
-// The wall of photographs. Whoever has the key (it comes once, behind the # of the address, and stays in this browser) can also add photos of
-// their own, watch them being built and decide whether others see them. Everyone else sees only what is shown.
+// The wall of photographs. Whoever has the key can also add photos of their own (it comes once, behind the # of the address or when the Mac
+// allows this phone, and stays in this browser), watch them being built and decide whether others see them. Everyone else sees only what is shown.
 const wall = document.querySelector('#wall'), still = matchMedia('(prefers-reduced-motion: reduce)')
-const key = (() => { const k = new URLSearchParams(location.hash.slice(1)).get('key'); try { if (k) { localStorage.key1 = k; history.replaceState(null, '', location.pathname) } return k ?? localStorage.key1 } catch { return k } })()
+let key = (() => { const k = new URLSearchParams(location.hash.slice(1)).get('key'); try { if (k) { localStorage.key1 = k; history.replaceState(null, '', location.pathname) } return k ?? localStorage.key1 } catch { return k } })()
 const make = (tag, has = {}, ...inside) => { const e = Object.assign(document.createElement(tag), has); e.append(...inside); return e }
 const tell = text => { const p = make('p', {}, text); document.querySelector('#words').replaceChildren(p); setTimeout(() => p.remove(), 6000) }
 const ask = async (what, more = {}) => {
-  const r = await fetch(what, { ...more, headers: key ? { 'x-key': key } : {} }).catch(() => { throw Error('The Mac that runs this page can’t be reached. Check that it’s awake and on the same Wi-Fi.') })
+  const r = await fetch(what, { ...more, headers: { ...more.headers, ...(key ? { 'x-key': key } : {}) } }).catch(() => { throw Error('The Mac that runs this page can’t be reached. Check that it’s awake and on the same Wi-Fi.') })
   const t = await r.text(); if (!r.ok) throw Error(t || 'That didn’t work. Try again.'); return t ? JSON.parse(t) : null
 }
 const minutes = t => { const m = Math.max(1, Math.round(t / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min` }
 const STAGE = { waiting: 'Waiting for the one before it', study: 'Studying the photo', shape: 'Building the shapes', dress: 'Dressing them with the photo', improve: 'Looking it over and improving it' }, MUCH = { waiting: .1, study: .18, shape: .34, dress: .56, improve: .8 }
 
-let places = [], mine = false, busy = false, drawn = ''
+let places = [], mine = false, adds = false, busy = false, drawn = ''
 async function load(first) {
-  const all = await ask('worlds.json'), now = JSON.stringify(all, (k, v) => k === 'spent' ? undefined : v); mine = all.mine; places = all.worlds
+  const all = await ask('worlds.json'), now = JSON.stringify(all, (k, v) => k === 'spent' ? undefined : v); mine = all.mine; adds = all.adds; places = all.worlds
   if (now !== drawn && !busy) { drawn = now; draw(first) } else for (const p of places) { const t = document.querySelector(`[data-name="${p.name}"] .time`); if (t) t.textContent = minutes(p.spent) }
 }
 
 function draw(first) {
   const at = wall.scrollLeft
-  wall.replaceChildren(...places.map(place), ...(mine ? [adder()] : []))
-  if (!places.length && !mine) wall.append(make('p', { className: 'say' }, 'There are no photos here yet.'))
+  wall.replaceChildren(...places.map(place), ...(adds ? [adder()] : []))
+  if (!places.length && !adds) wall.append(make('p', { className: 'say' }, 'There are no photos here yet.'))
   measure(); if (first) wall.scrollLeft = 0; else wall.scrollLeft = at
   colour()
 }
@@ -44,9 +44,15 @@ function place(p) {
   return e
 }
 
+// the first time, the Mac is asked whether this phone may add photos. Both show the same four digits
+async function pair(say) {
+  const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0'), before = say.textContent
+  say.replaceChildren('Press Allow on your Mac. It shows this code: ', make('b', { className: 'code4' }, code), '. You only do this once.')
+  try { key = (await ask('pair', { method: 'POST', headers: { 'x-pair': code } })).key; mine = true; try { localStorage.key1 = key } catch {} } finally { say.textContent = before }
+}
 // the empty print at the end
 function adder() {
-  const file = make('input', { type: 'file', accept: 'image/*', ariaLabel: 'Choose a photo' }), words = make('span', {}, 'Add one of your photos'), pick = make('label', { className: 'pick' }, words, file)
+  const file = make('input', { type: 'file', accept: 'image/*', ariaLabel: 'Choose a photo' }), words = make('span', {}, 'Upload a photo'), pick = make('label', { className: 'pick' }, words, file)
   const where = make('input', { name: 'where', placeholder: 'Where is it?', maxLength: 80, autocomplete: 'off' }), when = make('input', { name: 'when', placeholder: 'When?', maxLength: 40, autocomplete: 'off' })
   const about = make('textarea', { name: 'about', rows: 2, maxLength: 1500, placeholder: 'Anything it doesn’t show: what’s round the corner, behind you, through the door' })
   const fields = make('div', { className: 'fields', hidden: true }, where, when, about), go = make('button', { className: 'go', type: 'submit', hidden: true }, 'Build this world'), not = make('button', { className: 'plain', type: 'button', hidden: true }, 'Not this one')
@@ -62,9 +68,9 @@ function adder() {
   pick.ondragover = e => { e.preventDefault(); pick.classList.add('over') }; pick.ondragleave = () => pick.classList.remove('over'); pick.ondrop = e => { e.preventDefault(); pick.classList.remove('over'); choose(e.dataTransfer.files[0]) }
   form.onsubmit = async e => {
     e.preventDefault(); go.disabled = not.disabled = true; go.textContent = 'Getting it ready'; const body = new FormData(); for (const f of [where, when, about]) body.set(f.name, f.value.trim()); body.set('photo', photo)
-    try { await ask('add', { method: 'POST', body }); busy = false; drawn = ''; await load(); wall.lastElementChild.previousElementSibling?.scrollIntoView({ inline: 'center', block: 'nearest' }) } catch (e) { tell(e.message); go.disabled = not.disabled = false; go.textContent = 'Build this world' }
+    try { if (!mine) await pair(say); await ask('add', { method: 'POST', body }); busy = false; drawn = ''; await load(); wall.lastElementChild.previousElementSibling?.scrollIntoView({ inline: 'center', block: 'nearest' }) } catch (e) { tell(e.message); go.disabled = not.disabled = false; go.textContent = 'Build this world' }
   }
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { const phone = make('button', { className: 'plain phone', type: 'button' }, 'Add from my phone'); phone.onclick = showCode; form.querySelector('.row').append(phone) }
+  if (mine && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { const phone = make('button', { className: 'plain phone', type: 'button' }, 'Add from my phone'); phone.onclick = showCode; form.querySelector('.row').append(phone) }
   return form
 }
 async function showCode() {

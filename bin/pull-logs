@@ -15,5 +15,6 @@ for (const v of [...visits.values()].slice(-(+process.argv[2] || 3))) {
     console.log(`  ${mean.toFixed(0)} pictures a second on average, ${ran.reduce((s, r) => s + r.slow, 0)} late ones, longest wait ${Math.max(...ran.map(r => r.worst))} ms`)
     for (const r of [...ran].sort((p, q) => p.fps - q.fps).slice(0, 3).filter(r => r.fps < 55)) console.log(`  slow: ${r.fps} a second at ${[r.x, r.z, r.yaw].map(n => (+n).toFixed(1)).join(', ')} (x, z, yaw), ${r.at} s in`)
   }
+  if (ran.length) { const on = ran.filter(r => r.sound === 'running').length; console.log(`  sound: ${on ? `on for ${Math.round(on / ran.length * 100)}% of the time` : 'never on'}${get('sound').length ? ' (' + get('sound').slice(0, 6).map(r => `${clean(r.text)} at ${r.at} s`).join(', ') + ')' : ', it was never started'}`) }
   for (const r of v.filter(r => ['error', 'warn', 'graphics lost'].includes(r.what)).slice(0, 8)) console.log(`  ${r.what} ${r.at} s in: ${clean(r.text ?? '')}`)
 }

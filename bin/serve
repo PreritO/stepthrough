@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // bin/serve           the wall of photos on this computer, and your own photos, built one after the other
-// bin/serve --wifi    also on your phone. Anyone on the same Wi-Fi can walk in the worlds that are shown; only who has the key can add photos.
+// bin/serve --wifi    also on your phone. Anyone on the same Wi-Fi can walk in the worlds that are shown. Only who has the key can add photos;
+//                     a phone that hasn't asks for it the first time, and this Mac shows a window in which you allow it.
 // Ctrl-C stops it. A build that is running carries on, and is picked up again the next time.
 //
 // Worlds have an address of their own (the next port), so that a world, which is code Claude wrote from a photo, never gets at the key.
@@ -29,7 +30,7 @@ const write = (name, more) => { const f = at('cards', name + '.json'), all = { .
 const stage = name => !has('worlds', name, 'PLAN.md') ? 'study' : !has('worlds', name, 'index.html') ? 'shape' : !has('worlds', name, 'ROUNDS.md') ? 'dress' : 'improve'
 function list(host, mine) {
   const all = names().map(name => ({ name, ...card(name) })).filter(c => mine || c.shown && c.state === 'ready').sort((a, b) => (a.order ?? 1e15) - (b.order ?? 1e15))
-  return { mine, worlds: all.map(c => {
+  return { mine, adds: true, worlds: all.map(c => {
     const base = `http://${host}:${port + 1}${c.shown && c.state === 'ready' ? '' : '/see-' + pass(c.name)}/worlds/${c.name}/`
     return { name: c.name, where: c.where, when: c.when, about: c.about, light: c.light, width: c.width, height: c.height, state: c.state, shown: !!c.shown, why: c.why, stage: c.state === 'building' ? stage(c.name) : undefined, spent: c.started ? (c.ended ?? Date.now()) - c.started : undefined, print: base + 'print.jpg', open: has('worlds', c.name, 'index.html') ? base : undefined }
   }) }
@@ -87,6 +88,21 @@ function act(what, name) {
   else if (what === 'stop') { if (c.state === 'building' && alive(c)) try { process.kill(-c.pid, 'SIGTERM') } catch {} write(name, { state: c.was ?? 'stopped', ended: Date.now(), pid: undefined, was: undefined }) }
   return {}
 }
+// a phone that wants to add photos shows four digits; this Mac shows the same ones and asks. The button that is chosen by the return key says no
+let asking = false, quiet = 0
+async function pair(ask) {
+  const code = String(ask.headers['x-pair'] ?? ''); if (!/^\d{4}$/.test(code)) throw Error('Not like this')
+  if (asking) throw Error('Your Mac is already asking about a phone. Answer that first.')
+  if (Date.now() < quiet) throw Error('Your Mac said no a moment ago. Try again in a few minutes.')
+  asking = true
+  try {
+    const words = `A phone or computer on your Wi-Fi wants to add photos. It shows the code ${code}.\n\nOnly allow it if it’s yours: worlds built from its photos use your Claude plan.`
+    const { stdout } = process.env.ASKER ? await run(process.env.ASKER, [code]) : await run('osascript', ['-e', 'on run a', '-e', 'tell me to activate', '-e', 'display dialog (item 1 of a) with title "Stepthrough" buttons {"Don’t Allow", "Allow"} default button 1 giving up after 50', '-e', 'end run', words])
+    if (/returned:Allow/.test(stdout)) { console.log('a phone was allowed to add photos'); return { key } }
+    if (/gave up:true/.test(stdout)) throw Error('Nobody pressed Allow on your Mac. Try again when you’re near it.')
+    quiet = Date.now() + 180e3; throw Error('Your Mac said no to this phone.')
+  } finally { asking = false }
+}
 const here = () => Object.values(os.networkInterfaces()).flat().filter(a => a.family === 'IPv4' && !a.internal).map(a => a.address)
 async function phone() {
   const ip = here()[0]; if (!wifi || !ip) throw Error('Your phone can’t reach this page yet. Start it with bin/serve --wifi.')
@@ -100,8 +116,8 @@ const file = (ask, reply, f, more) => {
   const type = types[path.extname(f)]; let s; try { s = fs.statSync(f) } catch {} if (!type || !s?.isFile() || !['GET', 'HEAD'].includes(ask.method)) return send(reply, 404, 'text/plain', 'Not here')
   reply.writeHead(200, { 'content-type': type, 'content-length': s.size, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', ...more }); ask.method === 'HEAD' ? reply.end() : fs.createReadStream(f).on('error', () => reply.destroy()).pipe(reply)
 }
-// a world's page, with the few lines in it that note how the visit went (home/watch.js)
-const page = (ask, reply, f, more) => { let t; try { t = fs.readFileSync(f, 'utf8') } catch { return send(reply, 404, 'text/plain', 'Not here') } send(reply, 200, types['.html'], ask.method === 'HEAD' ? '' : t.replace(/<head>/i, '<head><script src="/watch.js"></script>'), more) }
+// a world's page, with two small scripts put in: one notes how the visit went (home/watch.js), one gets the sound going on a phone (home/ears.js)
+const page = (ask, reply, f, more) => { let t; try { t = fs.readFileSync(f, 'utf8') } catch { return send(reply, 404, 'text/plain', 'Not here') } send(reply, 200, types['.html'], ask.method === 'HEAD' ? '' : t.replace(/<head>/i, '<head><script src="/watch.js"></script><script src="/ears.js"></script>'), more) }
 function visit(ask, reply) {
   let t = ''; ask.setEncoding('utf8').on('data', d => { t += d; if (t.length > 65536) ask.destroy() }).on('end', () => {
     const f = at('visits', new Date().toISOString().slice(0, 10) + '.jsonl')
@@ -117,6 +133,7 @@ const wall = http.createServer(async (ask, reply) => {
   const where = ask.url.split('?')[0], say = (code, what) => send(reply, code, code < 400 ? 'application/json' : 'text/plain; charset=utf-8', what)
   if (where.startsWith('/worlds/')) { reply.writeHead(302, { location: `http://${hostOf(ask)}:${port + 1}${where}` }); return reply.end() }          // the address from before there was a wall
   if (where === '/worlds.json') return say(200, JSON.stringify(list(hostOf(ask), owns(ask))))
+  if (where === '/pair') { if (ask.method !== 'POST') return say(405, 'Not like this'); try { return say(200, JSON.stringify(await pair(ask))) } catch (e) { return say(400, /^Command failed/.test(e.message) ? 'Your Mac couldn’t show its question. Run bin/key on it instead.' : e.message) } }
   if (/^\/(add|phone|do\/)/.test(where)) {
     if (!owns(ask)) return say(403, 'Only the owner of this page can do that.')
     try {
@@ -131,7 +148,7 @@ const wall = http.createServer(async (ask, reply) => {
 const worlds = http.createServer((ask, reply) => {
   const no = () => send(reply, 404, 'text/plain', 'Not here'); let where; try { where = decodeURIComponent(ask.url.split('?')[0]) } catch { return no() }
   if (where === '/') { reply.writeHead(302, { location: `http://${hostOf(ask)}:${port}/` }); return reply.end() }
-  if (where === '/watch.js') return file(ask, reply, at('home', 'watch.js')); if (where === '/visit' && ask.method === 'POST') return visit(ask, reply)
+  if (where === '/watch.js' || where === '/ears.js') return file(ask, reply, at('home', where.slice(1))); if (where === '/visit' && ask.method === 'POST') return visit(ask, reply)
   const [, seen, rest] = where.match(/^(?:\/see-([\w-]+))?(\/.*)$/) ?? [], m = rest?.match(/^\/(worlds\/([\w-]+)|vendor\/three)\/(.*)$/); if (!m) return no()
   const base = at(m[1]) + path.sep; let f = path.join(base, m[3] || 'index.html'); try { f = fs.realpathSync(f) } catch { return no() }
   if (!f.startsWith(base)) return no()

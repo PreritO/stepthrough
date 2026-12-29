@@ -1,8 +1,9 @@
-// How Claude sees while it builds a world. Five commands, always for one folder in worlds/:
+// How Claude sees while it builds a world. Six commands, always for one folder in worlds/:
 //   shoot <world> <name> <view> [view...]        pictures of the running world, up to 6
 //   look  <world> <name> <x,y,w,h>               part of the photo, enlarged, with a pixel ruler
 //   cut   <world> <name> <w>x<h> <x,y x,y x,y x,y>   a flat, straightened piece of the photo (corners: top left, top right, bottom right, bottom left)
 //   cost  <world> <name> <view> [view...]        how long one phone-sized picture takes to draw, in ms, up to 8 views
+//   hear  <world> <name>                         how loud it is through a phone's small speaker, standing and walking
 //   safari <world> <name> <view> [view...]      the same views in Safari on the iPhone simulator, up to 6 (EYES_PHONE says which one)
 import http from 'node:http'
 import fs from 'node:fs'
@@ -13,8 +14,8 @@ import { execFileSync } from 'node:child_process'
 
 const root = path.resolve(import.meta.dirname, '..')
 const [command, world, rawName, ...rest] = process.argv.slice(2)
-if (!['shoot', 'look', 'cut', 'cost', 'safari'].includes(command) || !/^[\w-]+$/.test(world ?? '') || !/^[\w-]+$/.test(rawName ?? '')) {
-  console.log(fs.readFileSync(import.meta.filename, 'utf8').split('\n').slice(0, 6).join('\n')); process.exit(1)
+if (!['shoot', 'look', 'cut', 'cost', 'hear', 'safari'].includes(command) || !/^[\w-]+$/.test(world ?? '') || !/^[\w-]+$/.test(rawName ?? '')) {
+  console.log(fs.readFileSync(import.meta.filename, 'utf8').split('\n').slice(0, 7).join('\n')); process.exit(1)
 }
 const home = path.join(root, 'worlds', world), name = rawName
 fs.mkdirSync(path.join(home, 'shots'), { recursive: true }); fs.mkdirSync(path.join(home, 'tex'), { recursive: true })
@@ -49,9 +50,9 @@ const wait = t => new Promise(r => setTimeout(r, t)); addEventListener('load', a
 await new Promise(r => server.once('listening', r))
 const base = `http://127.0.0.1:${server.address().port}`
 if (command === 'safari') { await safari(); server.close(); process.exit() }
-const browser = await chromium.launch({ executablePath: chrome(), args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] })
+const browser = await chromium.launch({ executablePath: chrome(), args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] })
 const late = setTimeout(async () => { console.log('STOPPED: took over 100 s'); await browser.close(); process.exit(1) }, 100_000)
-try { command === 'shoot' ? await shoot() : command === 'cost' ? await cost() : await fromPhoto() } finally { clearTimeout(late); await browser.close(); server.close() }
+try { command === 'shoot' ? await shoot() : command === 'cost' ? await cost() : command === 'hear' ? await hear() : await fromPhoto() } finally { clearTimeout(late); await browser.close(); server.close() }
 
 async function safari() {
   const all = Object.values(JSON.parse(execFileSync('xcrun', ['simctl', 'list', 'devices', 'booted', '-j'])).devices).flat(), phone = process.env.EYES_PHONE ?? all.find(d => d.name.startsWith('iPhone'))?.udid
@@ -112,6 +113,30 @@ async function shoot() {
     return { fps: Math.round(n / ((performance.now() - t) / 1000)), ...(world.stats?.() ?? {}) }
   })))
   console.log(log.length ? [...new Set(log)].slice(0, 15).join('\n') : 'no console errors')
+}
+
+// Everything that goes to the speaker also goes to a meter, through a filter like a phone's speaker: next to nothing below 400 Hz
+async function hear() {
+  const page = await browser.newPage({ viewport: { width: 402, height: 780 } }); page.on('pageerror', e => console.log('PAGE ERROR: ' + e.message))
+  await page.addInitScript(() => {
+    const was = AudioNode.prototype.connect; window.meters = new Map()
+    AudioNode.prototype.connect = function (to, ...more) {
+      if (to === this.context.destination && !(this.context instanceof OfflineAudioContext)) {
+        let m = meters.get(this.context); if (!m) { const c = this.context, a = c.createBiquadFilter(), b = c.createBiquadFilter(), off = c.createGain(); m = c.createAnalyser(); m.fftSize = 32768; a.type = b.type = 'highpass'; a.frequency.value = b.frequency.value = 400; off.gain.value = 0; was.call(a, b); was.call(b, m); was.call(m, off); was.call(off, to); m.first = a; meters.set(c, m) }
+        was.call(this, m.first)
+      }
+      return was.call(this, to, ...more)
+    }
+  })
+  await page.goto(`${base}/worlds/${world}/index.html`)
+  if (!await page.waitForFunction(() => window.world?.ready === true, null, { timeout: 60_000 }).then(() => true, () => false)) return console.log('window.world.ready never became true')
+  await page.mouse.click(200, 400); await page.waitForTimeout(3500)
+  const level = async (what, times) => {
+    let sum = 0, top = 0, state = ''; for (let i = 0; i < times; i++) { await page.waitForTimeout(700); const r = await page.evaluate(() => { let s = 0, p = 0, on = ''; for (const [c, m] of meters) { on = c.state; const d = new Float32Array(m.fftSize); m.getFloatTimeDomainData(d); for (const x of d) { s += x * x / d.length; p = Math.max(p, Math.abs(x)) } } return [s, p, on] }); sum += r[0] / times; top = Math.max(top, r[1]); state = r[2] }
+    const db = x => x > 1e-5 ? Math.round(20 * Math.log10(x)) + ' dB' : 'silent'; console.log(state ? `${what}: ${state}, on average ${db(Math.sqrt(sum))}, loudest ${db(top)}` : `${what}: no sound was made`)
+  }
+  await level('standing', 5); await page.keyboard.down('ArrowUp'); await level('walking', 6)
+
 }
 
 // Draws the same picture many times in a row and waits for the graphics chip to finish, so the answer isn't tied to the screen's rate.
