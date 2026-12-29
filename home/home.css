@@ -39,7 +39,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .pick.over { background: #cfd6da; }
 .fields { display: grid; grid-template-columns: 1.5fr 1fr; gap: 0 14px; padding: .5em 1px .6em; }
-.fields input, .fields textarea { width: 100%; min-width: 0; border: 0; border-bottom: 1px solid #9aa3a8; border-radius: 0; background: none; color: #1c2128; font: 500 16px/1.4 Futura, 'Century Gothic', 'Avenir Next', sans-serif; padding: .35em 0; resize: none; }
+.fields input, .fields textarea { width: 100%; min-width: 0; border: 0; border-bottom: 1px solid #9aa3a8; border-radius: 0; background: none; color: #1c2128; font: 500 16px/1.4 Futura, 'Century Gothic', 'Avenir Next', sans-serif; padding: .35em 0; resize: none; field-sizing: content; max-height: 9.5em; }
 .fields textarea { grid-column: 1 / -1; display: block; }
 .fields ::placeholder { color: #626c72; opacity: 1; }
 /* a print in the developer: the further the world has come, the more of the photo there is */
@@ -54,3 +54,4 @@ dialog::backdrop { background: color-mix(in oklab, var(--ink) 55%, transparent);
 @media (max-width: 640px) { h1 { max-width: 9em; } .place { width: 84vw; } main { --half: 42vw; gap: 22px; } }
 @media (max-height: 560px) { h1 { font-size: 26px; max-width: none; } header { padding-top: 14px; } .place { --tall: calc(100dvh - 190px); width: auto; flex-direction: row; align-items: flex-end; } .print { width: calc(var(--tall) * var(--shape)); } main { padding: 12px 0; } }
 @media (prefers-reduced-motion: reduce) { body, .wet img { transition: none; } }
+@media (min-width: 641px) and (min-height: 561px) { form.place:not(:has(.empty)) { --tall: min(100dvh - 440px, 780px); } }
