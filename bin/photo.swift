@@ -15,8 +15,9 @@ let folder = URL(filePath: a[2]), srgb = CGColorSpace(name: CGColorSpace.sRGB)!,
 guard var photo = CIImage(contentsOf: URL(filePath: a[1]), options: [.applyOrientationProperty: true]) else { stop("This file isn't a picture that can be opened.") }
 photo = photo.transformed(by: .init(translationX: -photo.extent.minX, y: -photo.extent.minY)).settingProperties([:])
 let long = max(photo.extent.width, photo.extent.height), short = min(photo.extent.width, photo.extent.height)
-guard short >= 600 else { stop("This photo is too small: \(Int(photo.extent.width)) by \(Int(photo.extent.height)) pixels. It needs at least 600 on its shorter side.") }
-guard long / short <= 3 else { stop("This photo is too long and narrow. Up to three times as long as it is wide works.") }
+let size = "\(Int(photo.extent.width)) by \(Int(photo.extent.height)) pixels"          // home.js says the same two things when the photo is picked
+guard short >= 400 else { stop("This photo is too small, \(size). It needs at least 400 on its shorter side.") }
+guard long / short <= 3 else { stop("This photo is too long and narrow, \(size). Crop it to at most three times as long as it is wide.") }
 
 func sized(_ most: CGFloat) -> CIImage {
   guard long > most else { return photo }

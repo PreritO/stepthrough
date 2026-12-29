@@ -4,8 +4,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 const at = path.resolve(import.meta.dirname, '../visits'), days = fs.existsSync(at) ? fs.readdirSync(at).filter(f => f.endsWith('.jsonl')).sort().slice(-7) : [], visits = new Map()
 for (const d of days) for (const l of fs.readFileSync(path.join(at, d), 'utf8').split('\n')) try { const r = JSON.parse(l); if (!visits.has(r.id)) visits.set(r.id, []); visits.get(r.id).push(r) } catch {}
-if (!visits.size) { console.log('No visits noted yet.'); process.exit() }
-const clean = t => String(t).replace(/[^\x20-\x7e]/g, '?')          // a visitor's browser wrote it
+const mac = visits.get('mac') ?? []; visits.delete('mac')
+if (!visits.size && !mac.length) { console.log('No visits noted yet.'); process.exit() }
+const clean = t => String(t).replace(/[\u2018\u2019]/g, "'").replace(/[^\x20-\x7e]/g, '?')          // a visitor's browser wrote it
 for (const v of [...visits.values()].slice(-(+process.argv[2] || 3))) {
   const get = w => v.filter(r => r.what === w), open = get('open')[0] ?? {}, ran = get('ran').filter(r => r.fps > 0), a = clean(open.agent ?? ''), end = v.at(-1), ready = get('ready')[0]
   const on = /iPhone/.test(a) ? 'iPhone' : /iPad/.test(a) ? 'iPad' : /Android/.test(a) ? 'Android' : /Macintosh/.test(a) ? 'Mac' : 'other', mean = ran.reduce((s, r) => s + r.fps, 0) / ran.length
@@ -18,3 +19,5 @@ for (const v of [...visits.values()].slice(-(+process.argv[2] || 3))) {
   if (ran.length) { const on = ran.filter(r => r.sound === 'running').length; console.log(`  sound: ${on ? `on for ${Math.round(on / ran.length * 100)}% of the time` : 'never on'}${get('sound').length ? ' (' + get('sound').slice(0, 6).map(r => `${clean(r.text)} at ${r.at} s`).join(', ') + ')' : ', it was never started'}`) }
   for (const r of v.filter(r => ['error', 'warn', 'graphics lost'].includes(r.what)).slice(0, 8)) console.log(`  ${r.what} ${r.at} s in: ${clean(r.text ?? '')}`)
 }
+if (mac.length) console.log('\nOn the Mac')
+for (const r of mac.slice(-8)) console.log(`  ${new Date(r.time).toLocaleString()}  ${clean(r.text)}`)

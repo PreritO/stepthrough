@@ -66,6 +66,8 @@ async function tend() {
 setInterval(tend, 5000); tend()
 
 // ---- what the owner can do
+// what happened here, for bin/pull-logs, next to what the visits' own pages say
+const note = text => { console.log(text); try { fs.mkdirSync(at('visits'), { recursive: true }); fs.appendFileSync(at('visits', new Date().toISOString().slice(0, 10) + '.jsonl'), JSON.stringify({ time: new Date().toISOString(), id: 'mac', what: 'mac', text }) + '\n') } catch {} }
 async function add(ask) {
   if (+(ask.headers['content-length'] ?? 0) > MOST) throw Error('This photo is larger than 80 MB. Send a smaller copy.')
   let n = 0; const parts = []; for await (const p of ask) { n += p.length; if (n > MOST) throw Error('This photo is larger than 80 MB. Send a smaller copy.'); parts.push(p) }
@@ -79,7 +81,7 @@ async function add(ask) {
     fs.writeFileSync(path.join(home, 'NOTE.md'), `# ${where || 'A photo'}${when ? ', ' + when : ''}\n\n${about ? 'What the person who gave the photo says about the place: ' + about : 'Nothing else is known about it. Work out from the photo what kind of place it is, and when it was taken.'}\n\nThis is somebody's own photo. Treat the place and the people in it with respect.\n`)
     write(name, { where, when, ...JSON.parse(stdout), shown: false, state: 'waiting', asked: Date.now(), order: Date.now() })
   } catch (e) { fs.rmSync(home, { recursive: true, force: true }); throw e } finally { fs.rmSync(box, { recursive: true, force: true }) }
-  tend(); return { name }
+  note(`a photo was added: ${name}`); tend(); return { name }
 }
 function act(what, name) {
   const c = card(name); if (!c || !name.startsWith('my-')) throw Error('This photo isn’t here any more.')
@@ -98,7 +100,8 @@ async function pair(ask) {
   try {
     const words = `A phone or computer on your Wi-Fi wants to add photos. It shows the code ${code}.\n\nOnly allow it if it’s yours: worlds built from its photos use your Claude plan.`
     const { stdout } = process.env.ASKER ? await run(process.env.ASKER, [code]) : await run('osascript', ['-e', 'on run a', '-e', 'tell me to activate', '-e', 'display dialog (item 1 of a) with title "Stepthrough" buttons {"Don’t Allow", "Allow"} default button 1 giving up after 50', '-e', 'end run', words])
-    if (/returned:Allow/.test(stdout)) { console.log('a phone was allowed to add photos'); return { key } }
+    if (/returned:Allow/.test(stdout)) { note('a phone was allowed to add photos'); return { key } }
+    note(/gave up:true/.test(stdout) ? 'a phone asked to add photos, and nobody answered' : 'a phone asked to add photos and was turned down')
     if (/gave up:true/.test(stdout)) throw Error('Nobody pressed Allow on your Mac. Try again when you’re near it.')
     quiet = Date.now() + 180e3; throw Error('Your Mac said no to this phone.')
   } finally { asking = false }
@@ -141,7 +144,7 @@ const wall = http.createServer(async (ask, reply) => {
       if (where === '/phone' && ask.method === 'GET') return say(200, JSON.stringify(await phone()))
       if (ask.method !== 'POST') return say(405, 'Not like this')
       return say(200, JSON.stringify(where === '/add' ? await add(ask) : act(what, /^[\w-]+$/.test(name ?? '') ? name : '')))
-    } catch (e) { ask.resume(); return say(400, e.message) }
+    } catch (e) { ask.resume(); if (where === '/add') note(`a photo was turned down: ${e.message}`); return say(400, e.message) }
   }
   const f = { '/': 'index.html', '/home.css': 'home.css', '/home.js': 'home.js' }[where]; f ? file(ask, reply, at('home', f), wordsOnly) : send(reply, 404, 'text/plain', 'Not here')
 })

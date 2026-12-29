@@ -56,19 +56,22 @@ function adder() {
   const where = make('input', { name: 'where', placeholder: 'Where is it?', maxLength: 80, autocomplete: 'off' }), when = make('input', { name: 'when', placeholder: 'When?', maxLength: 40, autocomplete: 'off' })
   const about = make('textarea', { name: 'about', rows: 2, maxLength: 1500, placeholder: 'Anything it doesn’t show: what’s round the corner, behind you, through the door' })
   const fields = make('div', { className: 'fields', hidden: true }, where, when, about), go = make('button', { className: 'go', type: 'submit', hidden: true }, 'Build this world'), not = make('button', { className: 'plain', type: 'button', hidden: true }, 'Not this one')
-  const say = make('p', { className: 'say' }, 'Outdoors or a whole room works best, with few people in it.'), form = make('form', { className: 'place' }, make('div', { className: 'print empty' }, pick, fields), say, make('div', { className: 'row' }, go, not))
+  const say = make('p', { className: 'say', role: 'status' }, 'Outdoors or a whole room works best, with few people in it.'), form = make('form', { className: 'place' }, make('div', { className: 'print empty' }, pick, fields), say, make('div', { className: 'row' }, go, not))
   form.dataset.light = '#c3ccd0'; form.style.setProperty('--shape', 4 / 3); fields.style.display = 'none'; let photo
   const choose = async f => {
     if (!f) return; photo = f; busy = true; const img = make('img', { src: URL.createObjectURL(f), alt: '' })
     fields.style.display = ''; form.querySelector('.print').classList.remove('empty'); form.querySelector('.phone')?.remove(); fields.hidden = go.hidden = not.hidden = false; say.textContent = 'It takes one to two hours on your Mac and uses your Claude plan. The photo goes to Anthropic. Nobody else sees it unless you show it.'
     const ok = await img.decode().then(() => true, () => false), frame = make('span', { className: 'picture' }, ok ? img : make('span', { className: 'pick' }, f.name)); if (ok) form.style.setProperty('--shape', img.naturalWidth / img.naturalHeight)
+    // the same limits as in bin/photo.swift, said before anything is filled in
+    const [w, h] = [img.naturalWidth, img.naturalHeight], short = Math.min(w, h), no = !ok ? '' : short < 400 ? `This photo is too small to walk into: ${w} by ${h} pixels. It needs at least 400 on its shorter side. If it came through a chat, look for the original.` : Math.max(w, h) / short > 3 ? 'This photo is too long and narrow to walk into. Crop it in Photos to at most three times as long as it is wide, then choose it again.' : ''
+    if (no) { say.textContent = no; fields.style.display = 'none'; go.hidden = true; not.textContent = 'Choose another' } else if (ok && short < 1000) say.textContent = `This photo is small, ${w} by ${h} pixels, so up close its world will look soft. ` + say.textContent
     pick.style.display = 'none'; form.querySelector('.picture')?.remove(); pick.after(frame); measure(); form.scrollIntoView({ inline: 'center', block: 'nearest' })
   }
   file.onchange = () => choose(file.files[0]); not.onclick = () => { busy = false; draw(); form.isConnected || wall.lastElementChild.scrollIntoView({ inline: 'center', block: 'nearest' }) }
   pick.ondragover = e => { e.preventDefault(); pick.classList.add('over') }; pick.ondragleave = () => pick.classList.remove('over'); pick.ondrop = e => { e.preventDefault(); pick.classList.remove('over'); choose(e.dataTransfer.files[0]) }
   form.onsubmit = async e => {
     e.preventDefault(); go.disabled = not.disabled = true; go.textContent = 'Getting it ready'; const body = new FormData(); for (const f of [where, when, about]) body.set(f.name, f.value.trim()); body.set('photo', photo)
-    try { if (!mine) await pair(say); await ask('add', { method: 'POST', body }); busy = false; drawn = ''; await load(); wall.lastElementChild.previousElementSibling?.scrollIntoView({ inline: 'center', block: 'nearest' }) } catch (e) { tell(e.message); go.disabled = not.disabled = false; go.textContent = 'Build this world' }
+    try { if (!mine) await pair(say); await ask('add', { method: 'POST', body }); busy = false; drawn = ''; await load(); wall.lastElementChild.previousElementSibling?.scrollIntoView({ inline: 'center', block: 'nearest' }) } catch (e) { say.textContent = e.message; go.disabled = not.disabled = false; go.textContent = 'Build this world' }
   }
   if (mine && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { const phone = make('button', { className: 'plain phone', type: 'button' }, 'Add from my phone'); phone.onclick = showCode; form.querySelector('.row').append(phone) }
   return form
