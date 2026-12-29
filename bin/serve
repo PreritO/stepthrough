@@ -43,8 +43,10 @@ const alive = c => { if (!c.pid) return false; try { return execFileSync('ps', [
 function start(name) {
   const again = has('worlds', name, 'NOTES.md') && has('worlds', name, 'index.html')
   if (again) { const to = at('kept', name, new Date().toISOString().replace(/[:.]/g, '-')); fs.cpSync(at('worlds', name), to, { recursive: true, filter: f => !/\/(shots|build\.log|original\.jpg)$/.test(f) }) }
-  const child = spawn(builder, [name, ...(again ? [NEXT_PASS] : [])], { cwd: root, detached: true, stdio: 'ignore' }); child.on('error', () => {}); child.unref()
-  write(name, { state: 'building', pid: child.pid, mark: name, started: Date.now(), ended: undefined, why: undefined, was: again ? 'ready' : undefined }); console.log(`${name}: building`)
+  // started by a helper that is gone at once, so that nothing ties it to this server: stopping the server, however it's done, leaves the build alone
+  const helper = `const c = require('node:child_process').spawn(process.argv[1], process.argv.slice(2), { detached: true, stdio: 'ignore' }); c.on('error', () => {}); c.unref(); console.log(c.pid ?? 0)`
+  const pid = +execFileSync(process.execPath, ['-e', helper, builder, name, ...(again ? [NEXT_PASS] : [])], { cwd: root, encoding: 'utf8' })
+  write(name, { state: 'building', pid, mark: name, started: Date.now(), ended: undefined, why: undefined, was: again ? 'ready' : undefined }); console.log(`${name}: building`)
 }
 const news = text => execFile('osascript', ['-e', 'on run a', '-e', 'display notification (item 1 of a) with title "Stepthrough"', '-e', 'end run', text], () => {})
 let looking = false
