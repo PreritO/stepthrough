@@ -736,7 +736,7 @@ const visit = dt => {
   const h = hands.read(); me.seen += dt
   if (mode === 'photo') {
     if (drifting?.isConnected) nearer = new DOMMatrix(getComputedStyle(drifting).transform).a; else if (nearer > 1) nearer += dt * 0.005          // at the pace index.html gave it, so that it never stops
-    const go = me.seen > (window.eager ? 0.3 : 3.2) || hands.touched; if (go) me.glide = Math.min(1, me.glide + dt / 3); const t = me.glide * me.glide * (3 - 2 * me.glide), fov = angle()
+    const go = me.seen > (window.eager ? 0.3 : 3.2) || hands.touched; if (go) me.glide = Math.min(1, me.glide + dt / (hands.touched ? 1.2 : 3)); const t = me.glide * me.glide * (3 - 2 * me.glide), fov = angle()
     photoCamera(camera, innerWidth / innerHeight, t, Math.tan(fov * Math.PI / 360), TIP); zoomed(1 + (nearer - 1) * (1 - t))
     me.yaw += h.turn; me.pitch = Math.max(-80, Math.min(80, me.pitch + h.tilt)); if (!go) return
     shared.framed.value = Math.max(0, 1 - t * (innerWidth / innerHeight > 1.4 ? 16 : 4))      // soft before the frame's edge comes into view, which in a wide window is at once
