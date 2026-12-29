@@ -9,6 +9,7 @@ import http from 'node:http'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import crypto from 'node:crypto'
 import { Readable } from 'node:stream'
 import { execFile, execFileSync, spawn } from 'node:child_process'
@@ -115,9 +116,14 @@ async function phone() {
 
 // ---- the two addresses
 const send = (reply, code, type, body, more) => { reply.writeHead(code, { 'content-type': type, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', ...more }); reply.end(body) }
+const squeezed = new Set(['.js', '.css', '.json']), squeezes = new Map()
 const file = (ask, reply, f, more) => {
   const type = types[path.extname(f)]; let s; try { s = fs.statSync(f) } catch {} if (!type || !s?.isFile() || !['GET', 'HEAD'].includes(ask.method)) return send(reply, 404, 'text/plain', 'Not here')
-  reply.writeHead(200, { 'content-type': type, 'content-length': s.size, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', ...more }); ask.method === 'HEAD' ? reply.end() : fs.createReadStream(f).on('error', () => reply.destroy()).pipe(reply)
+  // a phone asks each time whether its copy is still good, and only fetches what changed; scripts and the like go out squeezed
+  const small = squeezed.has(path.extname(f)) && s.size > 1000 && /\bgzip\b/.test(ask.headers['accept-encoding'] ?? ''), tag = `"${s.size}-${Math.round(s.mtimeMs)}${small ? '-z' : ''}"`
+  const head = { 'content-type': type, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', etag: tag, vary: 'accept-encoding', ...more }; if (ask.headers['if-none-match'] === tag) { reply.writeHead(304, head); return reply.end() }
+  if (small) { let z = squeezes.get(f); if (z?.tag !== tag) try { z = { tag, body: zlib.gzipSync(fs.readFileSync(f)) }; if (squeezes.size > 400) squeezes.clear(); squeezes.set(f, z) } catch { return send(reply, 404, 'text/plain', 'Not here') } reply.writeHead(200, { ...head, 'content-encoding': 'gzip', 'content-length': z.body.length }); return reply.end(ask.method === 'HEAD' ? undefined : z.body) }
+  reply.writeHead(200, { ...head, 'content-length': s.size }); ask.method === 'HEAD' ? reply.end() : fs.createReadStream(f).on('error', () => reply.destroy()).pipe(reply)
 }
 // a world's page, with two small scripts put in: one notes how the visit went (home/watch.js), one gets the sound going on a phone (home/ears.js)
 const page = (ask, reply, f, more) => { let t; try { t = fs.readFileSync(f, 'utf8') } catch { return send(reply, 404, 'text/plain', 'Not here') } send(reply, 200, types['.html'], ask.method === 'HEAD' ? '' : t.replace(/<head>/i, '<head><script src="/watch.js"></script><script src="/ears.js"></script>'), more) }

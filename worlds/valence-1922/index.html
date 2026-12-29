@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Rue de Valence, Paris, June 1922</title>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rue de Valence 1922">
+<meta name="theme-color" content="#24120d">
+<link rel="icon" type="image/jpeg" href="tex/first.jpg">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; touch-action: none; overscroll-behavior: none; }
+  body { background: #24120d; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  canvas { position: fixed; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+  /* the photo itself, laid exactly where the world's first view will be: filling the window, right of its middle, where the car is (CROP in main.js) */
+  .photo { position: fixed; inset: 0; pointer-events: none; transition: opacity 1s ease-in-out; }
+  .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 70% 50%; }
+  .wait { position: fixed; left: 0; right: 0; bottom: max(7vh, calc(env(safe-area-inset-bottom, 0px) + 14px)); text-align: center; font: 15px Georgia, serif; color: #f6ece0; text-shadow: 0 1px 5px rgba(20, 8, 4, .9); pointer-events: none; opacity: 0; animation: come .8s .3s ease-out forwards; transition: opacity .6s; }
+  @keyframes come { to { opacity: 1; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "../../vendor/three/build/three.module.js", "three/addons/": "../../vendor/three/examples/jsm/" } }
+</script>
+<link rel="preload" as="image" href="tex/first.jpg" fetchpriority="high">
+<link rel="modulepreload" href="main.js">
+</head>
+<body>
+<div class="photo"><img src="tex/first.jpg" alt="" fetchpriority="high"></div>
+<div class="wait">Stepping into June 1922</div>
+<script>
+  // whoever the phone threw out finds the last picture they saw here, and not the photo; see back.js
+  try { window.back = JSON.parse(sessionStorage.getItem('rue-de-valence-1922')) ?? undefined } catch {}
+  if (window.back?.picture && window.back.x !== undefined) document.querySelector('.photo img').src = window.back.picture
+</script>
+<script type="module">
+  // a touch before the world is ready counts: which thumbs are down, where they were put and where they are now. hands.js takes them over
+  for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => { window.eager = true }, { once: true })
+  const thumbs = window.thumbs = new Map(), none = () => thumbs.clear()
+  addEventListener('pointerdown', e => thumbs.set(e.pointerId, { touch: e.pointerType === 'touch', x: e.clientX, y: e.clientY, toX: e.clientX, toY: e.clientY }))
+  addEventListener('pointermove', e => { const t = thumbs.get(e.pointerId); if (t) { t.toX = e.clientX; t.toY = e.clientY } })
+  for (const what of ['pointerup', 'pointercancel']) addEventListener(what, e => thumbs.delete(e.pointerId))
+  for (const what of ['touchend', 'touchcancel']) addEventListener(what, e => { if (!e.touches.length) none() })
+  document.addEventListener('visibilitychange', none)
+  // a small print of the photo first, then the whole one over it; only when that is on the screen does the heavy work begin
+  const painted = () => new Promise(done => { requestAnimationFrame(() => setTimeout(done)); setTimeout(done, 250) })
+  const small = document.querySelector('.photo img'), photo = new Image(); photo.alt = ''; photo.src = 'reference.jpg'
+  await small.decode().catch(() => {}); await painted()
+  await photo.decode().catch(() => {}); if (!small.src.startsWith('data:')) small.after(photo); await painted()
+  window.firstPhoto = photo
+  await import('./main.js')
+</script>
+</body>
+</html>

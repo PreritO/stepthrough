@@ -70,7 +70,7 @@ export function buildEars() {
       if (ctx.state !== 'running') { setTimeout(pass, 9000); return }          // or they would all come at once when the page is back
       const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner?.()
       s.buffer = noise; s.loop = true; f.type = 'lowpass'; f.frequency.setValueAtTime(140, t); f.frequency.linearRampToValueAtTime(320, t + 5); f.frequency.linearRampToValueAtTime(120, t + 11)
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.045, t + 5); g.gain.linearRampToValueAtTime(0, t + 11); s.connect(f).connect(g)
+      g.gain.value = 0; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.045, t + 5); g.gain.linearRampToValueAtTime(0, t + 11); s.connect(f).connect(g)
       if (p) { p.pan.setValueAtTime(-0.8, t); p.pan.linearRampToValueAtTime(0.8, t + 11); g.connect(p).connect(all) } else g.connect(all)
       s.start(t); s.stop(t + 11.2); setTimeout(pass, 22000 + Math.random() * 40000)
     }
@@ -92,14 +92,14 @@ export function buildEars() {
   const out = (level, side) => { const g = ctx.createGain(), p = ctx.createStereoPanner?.(); g.gain.value = level; if (p) { p.pan.value = side; g.connect(p).connect(all) } else g.connect(all); return g }
   const chirp = (to, t, hz) => {          // a sparrow's note goes up a little and falls off fast
     const o = ctx.createOscillator(), g = ctx.createGain(), long = 0.055 + Math.random() * 0.05; o.type = 'sine'; o.frequency.setValueAtTime(hz * 0.86, t); o.frequency.exponentialRampToValueAtTime(hz * 1.12, t + long * 0.35); o.frequency.exponentialRampToValueAtTime(hz * 0.72, t + long)
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + long * 0.25); g.gain.exponentialRampToValueAtTime(0.0008, t + long); o.connect(g).connect(to); o.start(t); o.stop(t + long + 0.02)
+    g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + long * 0.25); g.gain.exponentialRampToValueAtTime(0.0008, t + long); o.connect(g).connect(to); o.start(t); o.stop(t + long + 0.02)
   }
-  const puff = (to, t, type, hz, q, level, long) => { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; f.type = type; f.frequency.value = hz; f.Q.value = q; g.gain.setValueAtTime(level, t); g.gain.exponentialRampToValueAtTime(0.0006, t + long); s.connect(f).connect(g).connect(to); s.start(t, Math.random() * 3, long + 0.02) }
+  const puff = (to, t, type, hz, q, level, long) => { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; f.type = type; f.frequency.value = hz; f.Q.value = q; g.gain.value = 0; g.gain.setValueAtTime(level, t); g.gain.exponentialRampToValueAtTime(0.0006, t + long); s.connect(f).connect(g).connect(to); s.start(t, Math.random() * 3, long + 0.02) }
   const twitter = () => { if (!document.hidden && ctx.state === 'running') { const to = out(0.006 + Math.random() * 0.010, Math.random() * 1.6 - 0.8), hz = 3300 + Math.random() * 1100; let t = ctx.currentTime + 0.05; for (let i = 2 + Math.floor(Math.random() * 5); i > 0; i--) { chirp(to, t, hz * (0.94 + Math.random() * 0.12)); t += 0.16 + Math.random() * 0.3 } } setTimeout(twitter, 7000 + Math.random() * 19000) }
   const far = (what, x, z, camera) => {
     if (!ctx) return; const e = camera.matrixWorld.elements, dx = x - camera.position.x, dz = z - camera.position.z, d = Math.hypot(dx, dz), side = Math.max(-0.9, Math.min(0.9, (dx * e[0] + dz * e[2]) / Math.max(d, 1))), t = ctx.currentTime + 0.02
     if (what === 'door') {          // a screen door: its spring sings, it claps to, and once more, lighter
-      const to = out(Math.min(0.5, 7 / Math.max(d, 8)) * 0.72, side), o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(620, t); o.frequency.linearRampToValueAtTime(980, t + 0.35); o.frequency.linearRampToValueAtTime(560, t + 0.75); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.018, t + 0.3); g.gain.linearRampToValueAtTime(0.0001, t + 0.78); o.connect(g).connect(to); o.start(t); o.stop(t + 0.8)
+      const to = out(Math.min(0.5, 7 / Math.max(d, 8)) * 0.72, side), o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(620, t); o.frequency.linearRampToValueAtTime(980, t + 0.35); o.frequency.linearRampToValueAtTime(560, t + 0.75); g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.018, t + 0.3); g.gain.linearRampToValueAtTime(0.0001, t + 0.78); o.connect(g).connect(to); o.start(t); o.stop(t + 0.8)
       for (const [at, level] of [[0.80, 1], [0.93, 0.35], [1.01, 0.14]]) { puff(to, t + at, 'lowpass', 420, 0.8, level * 1.6, 0.11); puff(to, t + at, 'bandpass', 1700, 1.1, level * 0.5, 0.05) }
     } else { const to = out(0.10, side); for (let i = 0; i < 12; i++) puff(to, t + i * 0.052, 'bandpass', 900 + Math.random() * 500, 0.8, 0.55 * (1 - i / 13), 0.04); const high = out(0.016, side); for (let i = 0; i < 3; i++) chirp(high, t + 0.05 + i * 0.13, 3900 + Math.random() * 500) }
   }

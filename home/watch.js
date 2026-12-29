@@ -13,7 +13,7 @@
   let last = 0, since = 0, n = 0, slow = 0, worst = 0, ready = false
   const sum = () => { if (n > 20) { const w = window.world?.where?.() ?? {}; put('ran', { fps: Math.round(n * 1000 / (last - since)), slow, worst: Math.round(worst), x: w.x, z: w.z, yaw: w.yaw, sound }) } n = slow = worst = 0; since = last }
   requestAnimationFrame(function tick(now) {
-    requestAnimationFrame(tick); if (!ready) { if (!window.world?.ready) return; ready = true; put('ready'); since = last = now; return }
+    requestAnimationFrame(tick); if (!ready) { if (!window.world?.ready) return; ready = true; const got = performance.getEntriesByType('resource').filter(r => r.responseEnd); put('ready', { times: window.world.times, kb: Math.round(got.reduce((s, r) => s + (r.transferSize || 0), 0) / 1024), loaded: got.sort((a, b) => b.duration - a.duration).slice(0, 4).map(r => `${r.name.split('/').pop()} ${Math.round(r.startTime)}-${Math.round(r.responseEnd)}`) }); since = last = now; return }
     if (!last) { since = last = now; return }
     const took = now - last; last = now; n++; if (took > 25) slow++; if (took > worst) worst = took; if (now - since > 5000) { sum(); send() }
   })
