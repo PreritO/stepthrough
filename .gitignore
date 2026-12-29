@@ -10,3 +10,7 @@ tools/
 .key
 node_modules/
 .DS_Store
+# written by bin/site
+site/
+# what film/film.mjs films
+film/out/

@@ -738,7 +738,7 @@ const visit = dt => {
     if (drifting?.isConnected) nearer = new DOMMatrix(getComputedStyle(drifting).transform).a; else if (nearer > 1) nearer += dt * 0.005          // at the pace index.html gave it, so that it never stops
     const go = me.seen > (window.eager ? 0.3 : 3.2) || hands.touched; if (go) me.glide = Math.min(1, me.glide + dt / 3); const t = me.glide * me.glide * (3 - 2 * me.glide), fov = angle()
     photoCamera(camera, innerWidth / innerHeight, t, Math.tan(fov * Math.PI / 360), TIP); zoomed(1 + (nearer - 1) * (1 - t))
-    me.yaw += -h.turn; me.pitch = Math.max(-80, Math.min(80, me.pitch - h.tilt)); if (!go) return
+    me.yaw += h.turn; me.pitch = Math.max(-80, Math.min(80, me.pitch + h.tilt)); if (!go) return
     shared.framed.value = Math.max(0, 1 - t * (innerWidth / innerHeight > 1.4 ? 16 : 4))      // soft before the frame's edge comes into view, which in a wide window is at once
     // whoever looks round on the way does so: hardly at first, while it is still the photo, and wholly by the end, so that nothing jumps there
     if (me.yaw !== -29 || me.pitch !== TIP) { const w = (1 - (1 - t) ** 3) * (1 - shared.framed.value) * Math.PI / 180; camera.rotation.x += (me.pitch - TIP) * w; camera.rotation.y -= (me.yaw + 29) * w; camera.updateMatrixWorld() }
@@ -746,7 +746,7 @@ const visit = dt => {
     return
   }
   if (!me.walked && (h.forward || h.side)) { me.walked = true; quiet() }          // they know how now
-  me.yaw += -h.turn; me.pitch = Math.max(-80, Math.min(80, me.pitch - h.tilt))
+  me.yaw += h.turn; me.pitch = Math.max(-80, Math.min(80, me.pitch + h.tilt))
   const a = me.yaw * Math.PI / 180, pace = h.run ? 4.5 : 1.5; let gone = 0
   for (let n = Math.ceil(dt / 0.05), i = 0; i < n; i++) {          // a slow phone's long step is taken in short ones: nobody walks slower there, nor through a post
     const d = dt / n, ease = 1 - Math.exp(-d * 9)

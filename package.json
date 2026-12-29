@@ -1,0 +1,7 @@
+{
+  "name": "stepthrough",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=24" },
+  "devDependencies": { "playwright-core": "^1.61.0" }
+}

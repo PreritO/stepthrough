@@ -1,0 +1,26 @@
+#!/usr/bin/env node
+// bin/site [folder]    writes the wall and its worlds into a folder (site/ if not said) as plain files, for any web host. Nobody can add photos there,
+//                      and your own (my-...) stay out, also the ones you show at home. .github/workflows/site.yml puts it on GitHub Pages.
+import fs from 'node:fs'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+
+const root = path.resolve(import.meta.dirname, '..'), to = path.resolve(process.argv[2] ?? path.join(root, 'site')), at = (...p) => path.join(root, ...p)
+if (fs.existsSync(to) && fs.readdirSync(to).length) { if (!fs.existsSync(path.join(to, 'worlds.json'))) { console.error(`${to} has other things in it`); process.exit(1) } fs.rmSync(to, { recursive: true }) }
+// whose copy this is: owner/name on GitHub
+const repo = process.env.GITHUB_REPOSITORY ?? (() => { try { return execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).match(/github\.com[:/](.+?)(\.git)?\s*$/)[1] } catch { return null } })()
+const [owner, name] = repo?.split('/') ?? [], address = process.env.SITE ?? (owner ? `https://${owner.toLowerCase()}.github.io/${name}/` : '')
+
+fs.mkdirSync(to, { recursive: true }); fs.cpSync(at('vendor'), path.join(to, 'vendor'), { recursive: true }); for (const f of ['home.css', 'home.js', 'ears.js']) fs.copyFileSync(at('home', f), path.join(to, f))
+// which part of the photo a world begins with: its page says so
+const crop = name => fs.readFileSync(at('worlds', name, 'index.html'), 'utf8').match(/object-position:\s*([\d.]+)%\s+([\d.]+)%/)?.slice(1).map(Number)
+const cards = fs.readdirSync(at('cards')).filter(f => /^(?!my-)[\w-]+\.json$/.test(f)).map(f => ({ name: f.slice(0, -5), ...JSON.parse(fs.readFileSync(at('cards', f), 'utf8')) })).filter(c => c.shown && c.state === 'ready').sort((a, b) => (a.order ?? 1e15) - (b.order ?? 1e15))
+for (const c of cards) {
+  const world = path.join(to, 'worlds', c.name); fs.cpSync(at('worlds', c.name), world, { recursive: true, filter: f => !/(\/shots|\.md|\.log|\/original\.jpg|\/depth\.png)$/.test(f) })
+  const page = path.join(world, 'index.html'); fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace(/<head>/i, '<head><script src="../../ears.js"></script>'))
+}
+fs.writeFileSync(path.join(to, 'worlds.json'), JSON.stringify({ mine: false, adds: false, code: repo ? `https://github.com/${repo}` : undefined, worlds: cards.map(({ name, where, when, about, light, width, height }) => ({ name, where, when, about, light, width, height, crop: crop(name), state: 'ready', print: `worlds/${name}/print.jpg`, open: `worlds/${name}/` })) }))
+// what a link to it looks like in a message or a post
+const card = fs.existsSync(at('docs/card.jpg')); if (card) fs.copyFileSync(at('docs/card.jpg'), path.join(to, 'card.jpg'))
+fs.writeFileSync(path.join(to, 'index.html'), fs.readFileSync(at('home/index.html'), 'utf8').replace('</head>', `<meta property="og:title" content="Stepthrough">\n<meta property="og:description" content="Walk into a photograph.">\n${address ? `<meta property="og:url" content="${address}">\n` : ''}${address && card ? `<meta property="og:image" content="${address}card.jpg">\n<meta name="twitter:card" content="summary_large_image">\n` : ''}</head>`))
+console.log(`${cards.length} worlds in ${to}`)

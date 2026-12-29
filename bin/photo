@@ -3,6 +3,6 @@
 # With Apple's small Depth Anything V2 model in tools/ (DepthAnythingV2SmallF16.mlpackage) it also makes a depth picture.
 set -eu
 here=${0:A:h}; tool=$here/../tools/photo; model=$here/../tools/DepthAnythingV2SmallF16.mlpackage
-[[ $tool -nt $here/photo.swift ]] || swiftc -O -swift-version 5 -parse-as-library -o $tool $here/photo.swift 2>/dev/null || swiftc -O -swift-version 5 -o $tool $here/photo.swift
+mkdir -p ${tool:h}; [[ $tool -nt $here/photo.swift ]] || swiftc -O -swift-version 5 -parse-as-library -o $tool $here/photo.swift 2>/dev/null || swiftc -O -suppress-warnings -swift-version 5 -o $tool $here/photo.swift
 [[ -d $model ]] || model=-
 exec $tool $1 $2 $model

@@ -11,17 +11,20 @@ const ask = async (what, more = {}) => {
 const minutes = t => { const m = Math.max(1, Math.round(t / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min` }
 const STAGE = { waiting: 'Waiting for the one before it', study: 'Studying the photo', shape: 'Building the shapes', dress: 'Dressing them with the photo', improve: 'Looking it over and improving it' }, MUCH = { waiting: .1, study: .18, shape: .34, dress: .56, improve: .8 }
 
-let places = [], mine = false, adds = false, busy = false, drawn = ''
+let places = [], mine = false, adds = false, code, busy = false, drawn = ''
 async function load(first) {
-  const all = await ask('worlds.json'), now = JSON.stringify(all, (k, v) => k === 'spent' ? undefined : v); mine = all.mine; adds = all.adds; places = all.worlds
+  const all = await ask('worlds.json'), now = JSON.stringify(all, (k, v) => k === 'spent' ? undefined : v); mine = all.mine; adds = all.adds; code = all.code; places = all.worlds
   if (now !== drawn && !busy) { drawn = now; draw(first) } else for (const p of places) { const t = document.querySelector(`[data-name="${p.name}"] .time`); if (t) t.textContent = minutes(p.spent) }
 }
 
+// back from a world, one stands before the photo one stepped into
+function back(name) { try { if (name) sessionStorage.last = name; else return sessionStorage.last } catch {} }
 function draw(first) {
   const at = wall.scrollLeft
-  wall.replaceChildren(...places.map(place), ...(adds ? [adder()] : []))
+  wall.replaceChildren(...places.map(place), ...(adds ? [adder()] : code ? [yours()] : []))
   if (!places.length && !adds) wall.append(make('p', { className: 'say' }, 'There are no photos here yet.'))
-  measure(); if (first) wall.scrollLeft = 0; else wall.scrollLeft = at
+  const came = first && back(), from = came && [...wall.children].find(e => e.dataset.name === came)
+  measure(); wall.scrollLeft = from ? from.offsetLeft + from.offsetWidth / 2 - innerWidth / 2 : first ? 0 : at
   colour()
 }
 function place(p) {
@@ -30,9 +33,9 @@ function place(p) {
     make('span', { className: 'picture' }, make('img', { src: p.print, alt: p.about || `Photograph: ${p.where}${p.when ? ', ' + p.when : ''}`, draggable: false })),
     make('span', { className: 'border' }, make('span', {}, p.where || 'No place written down'), make('span', {}, p.when)))
   if (wet) print.style.setProperty('--much', p.state === 'building' ? MUCH[p.stage] : p.state === 'waiting' ? MUCH.waiting : .3)
-  const e = make('article', { className: 'place' }, print); e.dataset.name = p.name; e.dataset.light = p.light; e.style.setProperty('--shape', p.width / p.height)
+  const e = make('article', { className: 'place' }, print); e.dataset.name = p.name; e.dataset.light = p.light; e.dataset.crop = (p.crop ?? [50, 50]).join(); e.style.setProperty('--shape', p.width / p.height)
   const row = make('div', { className: 'row' }), act = (text, what, sure) => { const b = make('button', { className: 'plain', type: 'button' }, text); b.onclick = async () => { if (sure && !confirm(sure)) return; b.disabled = true; try { await ask(`do/${what}/${p.name}`, { method: 'POST' }) } catch (e) { tell(e.message) } drawn = ''; load() }; row.append(b) }
-  if (open) { print.href = p.open; const go = make('a', { className: 'go', href: p.open }, wet ? 'See it so far' : 'Step in'); row.append(go); for (const a of [print, go]) a.onclick = event => { if (event.metaKey || event.ctrlKey || event.shiftKey || still.matches) return; event.preventDefault(); stepIn(e, p.open) } }
+  if (open) { print.href = p.open; const go = make('a', { className: 'go', href: p.open }, wet ? 'See it so far' : 'Step in'); row.append(go); for (const a of [print, go]) a.onclick = event => { back(p.name); if (event.metaKey || event.ctrlKey || event.shiftKey || still.matches) return; event.preventDefault(); stepIn(e, p.open) } }
   if (wet) e.append(make('p', { className: 'say' }, ...({
     building: [`${STAGE[p.stage]}, `, make('span', { className: 'time' }, minutes(p.spent)), ' so far. A world usually takes one to two hours.'], waiting: [STAGE.waiting + '.'],
     stopped: ['Stopped. You can carry on from here.'], failed: [p.why || 'The build ended early. You can carry on from here.'] })[p.state]))
@@ -50,7 +53,12 @@ async function pair(say) {
   say.replaceChildren('Press Allow on your Mac. It shows this code: ', make('b', { className: 'code4' }, code), '. You only do this once.')
   try { key = (await ask('pair', { method: 'POST', headers: { 'x-pair': code } })).key; mine = true; try { localStorage.key1 = key } catch {} } finally { say.textContent = before }
 }
-// the empty print at the end
+// the empty print at the end, where nobody can add photos (see bin/site): how to do it at home
+function yours() {
+  const e = make('article', { className: 'place' }, make('a', { className: 'print empty', href: code }, make('span', { className: 'pick' }, 'Your photo')), make('p', { className: 'say' }, 'Walk into one of your own. You need a Mac, Claude Code and an hour or two.'), make('div', { className: 'row' }, make('a', { className: 'go', href: code }, 'Get it on GitHub')))
+  e.dataset.light = '#c3ccd0'; e.style.setProperty('--shape', 4 / 3); return e
+}
+// the same print, where one can
 function adder() {
   const file = make('input', { type: 'file', accept: 'image/*', ariaLabel: 'Choose a photo' }), words = make('span', {}, 'Upload a photo'), pick = make('label', { className: 'pick' }, words, file)
   const where = make('input', { name: 'where', placeholder: 'Where is it?', maxLength: 80, autocomplete: 'off' }), when = make('input', { name: 'when', placeholder: 'When?', maxLength: 40, autocomplete: 'off' })
@@ -92,16 +100,16 @@ let soon; wall.addEventListener('scroll', () => { cancelAnimationFrame(soon); so
 addEventListener('keydown', e => { if (/INPUT|TEXTAREA/.test(document.activeElement.tagName) || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return; const all = [...wall.querySelectorAll('.place')], to = all[all.indexOf(middle()) + (e.key === 'ArrowRight' ? 1 : -1)]; if (to) { e.preventDefault(); to.scrollIntoView({ inline: 'center', block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' }) } })
 
 // The print grows until the photo fills the window just as the world's own first picture will, so that one turns into the other
-let growing
+let growing, scrolled = 0
 function stepIn(e, to) {
-  const print = e.querySelector('.print'), a = e.querySelector('.picture').getBoundingClientRect(), p = print.getBoundingClientRect(), k = Math.max(innerWidth / a.width, innerHeight / a.height)
-  const x = innerWidth / 2 - (a.left + a.width / 2 - p.left) * k - p.left, y = innerHeight / 2 - (a.top + a.height / 2 - p.top) * k - p.top
-  e.classList.add('front'); document.body.classList.add('in')
+  const print = e.querySelector('.print'), a = e.querySelector('.picture').getBoundingClientRect(), p = print.getBoundingClientRect(), k = Math.max(innerWidth / a.width, innerHeight / a.height), [right, down] = e.dataset.crop.split(',').map(v => v / 100)          // the world may not begin at the photo's middle
+  const x = (innerWidth - a.width * k) * right - (a.left - p.left) * k - p.left, y = (innerHeight - a.height * k) * down - (a.top - p.top) * k - p.top
+  scrolled = wall.scrollLeft; e.classList.add('front'); document.body.classList.add('in'); wall.style.translate = -scrolled + 'px'          // it doesn't scroll any more now, so that nothing cuts the print off: moved by as much instead
   growing = print.animate([{ transform: 'none' }, { transform: `translate(${x}px, ${y}px) scale(${k})` }], { duration: 950, easing: 'cubic-bezier(.6, 0, .25, 1)', fill: 'forwards' })
   growing.onfinish = () => { location.href = to }
 }
 // and back out of it
-addEventListener('pageshow', e => { if (!e.persisted || !growing) return; const g = growing; growing = null; g.onfinish = () => { g.cancel(); document.body.classList.remove('in'); document.querySelector('.front')?.classList.remove('front') }; g.playbackRate = -1.4; g.play() })
+addEventListener('pageshow', e => { if (!e.persisted || !growing) return; const g = growing; growing = null; g.onfinish = () => { g.cancel(); document.body.classList.remove('in'); wall.style.translate = ''; wall.scrollLeft = scrolled; document.querySelector('.front')?.classList.remove('front') }; g.playbackRate = -1.4; g.play() })
 
 load(true).catch(e => wall.replaceChildren(make('p', { className: 'say' }, e.message)))
 setInterval(() => { if (mine && !document.hidden) load().catch(() => {}) }, 8000)

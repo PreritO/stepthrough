@@ -82,7 +82,7 @@ export function buildEars() {
     const hit = (at, hz, q, level, long) => {
       const t = ctx.currentTime + at, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain()
       s.buffer = noise; f.type = 'bandpass'; f.frequency.value = hz * (0.88 + Math.random() * 0.24); f.Q.value = q
-      g.gain.setValueAtTime(level * (hard ? 1.5 : 1), t); g.gain.exponentialRampToValueAtTime(0.0004, t + long); s.connect(f).connect(g).connect(all); s.start(t, Math.random() * 3, long + 0.02)
+      g.gain.value = 0; g.gain.setValueAtTime(level * (hard ? 1.5 : 1), t); g.gain.exponentialRampToValueAtTime(0.0004, t + long); s.connect(f).connect(g).connect(all); s.start(t, Math.random() * 3, long + 0.02)
     }
     if (ground === 'gravel') for (let i = 0; i < 6; i++) hit(i * 0.018 + Math.random() * 0.012, 2300 + Math.random() * 1500, 1.4, 0.080, 0.05)
     if (ground === 'walk') { hit(0, 900, 1.6, 0.14, 0.05); hit(0.07, 1500, 1.2, 0.05, 0.05) }
