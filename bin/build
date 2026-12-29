@@ -1,12 +1,15 @@
 #!/bin/zsh
-# bin/build <world>: Claude builds the world from worlds/<world>/reference.jpg. Takes a long time and uses your Claude plan.
-# The photo goes to Anthropic. Claude can only change files in the world's folder and run bin/eyes.mjs for it.
+# bin/build <world> ["what to do"]: Claude builds the world from worlds/<world>/reference.jpg, or carries on with one that was begun.
+# Takes a long time and uses your Claude plan. The photo goes to Anthropic. Claude can only change files in the world's folder and run bin/eyes.mjs for it.
 set -eu
 cd "${0:A:h}/.."
-w=${1:?which world?}; ask=${2:-"Do the task completely. Keep going through the rounds until it really looks like a photograph."}
+w=${1:?which world?}
 [[ $w =~ '^[a-zA-Z0-9_-]+$' && -f worlds/$w/reference.jpg ]] || { echo "worlds/$w/reference.jpg is missing"; exit 1 }
-claude -p "The world is '$w', in worlds/$w. Read guide/BUILD.md, worlds/$w/NOTE.md and look at worlds/$w/reference.jpg. $ask" \
+ask="Do the task completely. Keep going through the rounds until it really looks like a photograph."
+[[ -f worlds/$w/PLAN.md ]] && ask="Somebody began on it and had to stop half way. Read PLAN.md, and ROUNDS.md and NOTES.md if they are there, see how far it has come, and carry on from there. $ask"
+ask=${2:-$ask}
+exec claude -p "The world is '$w', in worlds/$w. Read guide/BUILD.md, worlds/$w/NOTE.md and look at worlds/$w/reference.jpg. $ask" \
   --model claude-opus-5-6 --effort xhigh --permission-mode dontAsk --setting-sources "" --strict-mcp-config \
   --tools "Read,Write,Edit,Glob,Grep,Bash" \
-  --allowedTools "Read(./**)" "Edit(./worlds/$w/**)" "Bash(node bin/eyes.mjs look $w *)" "Bash(node bin/eyes.mjs cut $w *)" "Bash(node bin/eyes.mjs shoot $w *)" "Bash(node bin/eyes.mjs cost $w *)" "Bash(node bin/eyes.mjs safari $w *)" \
+  --allowedTools "Read(./bin/eyes.mjs)" "Read(./guide/**)" "Read(./vendor/**)" "Read(./worlds/dillon-1942/**)" "Read(./worlds/$w/**)" "Edit(./worlds/$w/**)" "Bash(node bin/eyes.mjs look $w *)" "Bash(node bin/eyes.mjs cut $w *)" "Bash(node bin/eyes.mjs shoot $w *)" "Bash(node bin/eyes.mjs cost $w *)" "Bash(node bin/eyes.mjs safari $w *)" \
   --output-format stream-json --verbose > "worlds/$w/build.log"

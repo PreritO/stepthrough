@@ -1,0 +1,4 @@
+#!/bin/zsh
+# bin/key: opens the wall of photos on this Mac as its owner, who can add photos. bin/serve has to be running.
+cd "${0:A:h}/.."; [[ -f .key ]] || { echo "Start bin/serve first."; exit 1 }
+open "http://localhost:${PORT:-8042}/#key=$(<.key)"

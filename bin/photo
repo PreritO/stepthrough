@@ -1,0 +1,8 @@
+#!/bin/zsh
+# bin/photo <picture> <world's folder>: gets a photo ready to become a world, see photo.swift. Needs Apple's command line tools.
+# With Apple's small Depth Anything V2 model in tools/ (DepthAnythingV2SmallF16.mlpackage) it also makes a depth picture.
+set -eu
+here=${0:A:h}; tool=$here/../tools/photo; model=$here/../tools/DepthAnythingV2SmallF16.mlpackage
+[[ $tool -nt $here/photo.swift ]] || swiftc -O -swift-version 5 -parse-as-library -o $tool $here/photo.swift 2>/dev/null || swiftc -O -swift-version 5 -o $tool $here/photo.swift
+[[ -d $model ]] || model=-
+exec $tool $1 $2 $model

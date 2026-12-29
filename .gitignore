@@ -1,5 +1,11 @@
 worlds/*/shots/
 worlds/*/build.log
 worlds/*/original.jpg
+# your own photos and their worlds stay on this Mac
+worlds/my-*/
+cards/my-*
+kept/
+tools/
+.key
 node_modules/
 .DS_Store

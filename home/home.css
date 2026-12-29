@@ -1,0 +1,56 @@
+/* Prints on a wall. The wall takes its colour from the light of the photo in front of you; everything written is on a print's own white border,
+   the way the place and the date used to be printed there */
+@property --wall { syntax: '<color>'; inherits: true; initial-value: #aabbdd; }
+:root { --wall: #aabbdd; --paper: #fdfdfc; --ink: color-mix(in oklab, var(--wall) 22%, #06090f); --edge: clamp(9px, 1.5vmin, 16px); --gap: clamp(26px, 6vw, 90px); }
+* { box-sizing: border-box; }
+html { height: 100%; -webkit-text-size-adjust: 100%; }
+body { margin: 0; min-height: 100%; min-height: 100dvh; display: flex; flex-direction: column; overflow-x: hidden; background: var(--wall); color: var(--ink);
+  font: 500 17px/1.4 Futura, 'Century Gothic', 'Avenir Next', sans-serif; transition: --wall .7s ease; -webkit-tap-highlight-color: transparent; }
+header { padding: max(26px, env(safe-area-inset-top)) var(--gap) 0; }
+h1 { margin: 0; font-weight: 500; font-size: clamp(34px, 4vw, 54px); line-height: 1.02; letter-spacing: -.022em; text-wrap: balance; }
+
+main { flex: 1; display: flex; align-items: center; gap: var(--gap); overflow: auto hidden; scroll-snap-type: x mandatory; padding: 26px 0 max(30px, env(safe-area-inset-bottom)); outline: none; scrollbar-width: none; }
+main::-webkit-scrollbar { display: none; }
+/* so that the first and the last can stand in the middle too */
+main::before, main::after { content: ''; flex: 0 0 max(0px, 50vw - var(--half, 40vw) - var(--gap)); }
+.place { flex: none; scroll-snap-align: center; display: flex; flex-direction: column; align-items: flex-start; gap: 18px; --tall: min(100dvh - 310px, 780px); width: min(84vw, var(--tall) * var(--shape)); min-width: min(84vw, 270px); }
+.print { display: block; width: 100%; padding: var(--edge) var(--edge) 0; background: var(--paper); color: #1c2128; text-decoration: none; transform-origin: 0 0;
+  box-shadow: 0 1px 1px color-mix(in oklab, var(--wall) 45%, #000 40%), 0 14px 26px -14px color-mix(in oklab, var(--wall) 40%, #000 50%); }
+.picture { display: block; position: relative; overflow: hidden; aspect-ratio: var(--shape); background: #d9dcdc; }
+.picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.border { display: flex; justify-content: space-between; gap: 1em; padding: .62em 1px .7em; font-size: clamp(13px, 1.5vmin + 7px, 17px); line-height: 1.25; }
+.border span + span { flex: none; }
+.go, button { font: inherit; border: 0; cursor: pointer; }
+.go { padding: .62em 1.35em .66em; background: var(--ink); color: color-mix(in oklab, var(--wall) 30%, #fff); text-decoration: none; }
+a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, .pick:focus-within { outline: 3px solid var(--ink); outline-offset: 4px; }
+.row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px; min-height: 46px; }
+.plain { padding: .5em 0; background: none; color: var(--ink); text-decoration: underline; text-underline-offset: .22em; text-decoration-thickness: 1px; }
+.say { margin: 0; max-width: 30em; font-size: 15px; }
+
+/* stepping in: everything else goes, and the print grows until its border has passed you */
+.in header, .in .place:not(.front), .in .front > :not(.print) { opacity: 0; transition: opacity .35s; }
+.in main { overflow: visible; scroll-snap-type: none; }
+.in .front { position: relative; z-index: 2; }
+.in .print { will-change: transform; }
+
+/* only for the one who has the key */
+.pick { position: relative; display: grid; place-items: center; text-align: center; aspect-ratio: 4 / 3; background: #e3e6e6; color: #1c2128; cursor: pointer; }
+.empty { padding-bottom: calc(var(--edge) * 3); }
+.pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.pick.over { background: #cfd6da; }
+.fields { display: grid; grid-template-columns: 1.5fr 1fr; gap: 0 14px; padding: .5em 1px .6em; }
+.fields input, .fields textarea { width: 100%; min-width: 0; border: 0; border-bottom: 1px solid #9aa3a8; border-radius: 0; background: none; color: #1c2128; font: 500 16px/1.4 Futura, 'Century Gothic', 'Avenir Next', sans-serif; padding: .35em 0; resize: none; }
+.fields textarea { grid-column: 1 / -1; display: block; }
+.fields ::placeholder { color: #626c72; opacity: 1; }
+/* a print in the developer: the further the world has come, the more of the photo there is */
+.wet img { opacity: var(--much); filter: contrast(.75) saturate(.55); transition: opacity 2s, filter 2s; }
+.wet .picture { background: #dfe2df; }
+.code { width: 190px; height: 190px; padding: 12px; background: var(--paper); image-rendering: pixelated; }
+dialog { border: 0; padding: 26px; background: var(--wall); color: var(--ink); max-width: min(88vw, 330px); }
+dialog::backdrop { background: color-mix(in oklab, var(--ink) 55%, transparent); }
+#words { position: fixed; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom)); display: grid; place-items: center; pointer-events: none; }
+#words p { margin: 0 20px; padding: .6em 1.1em; background: var(--ink); color: #fff; font-size: 15px; }
+
+@media (max-width: 640px) { h1 { max-width: 9em; } .place { width: 84vw; } main { --half: 42vw; gap: 22px; } }
+@media (max-height: 560px) { h1 { font-size: 26px; max-width: none; } header { padding-top: 14px; } .place { --tall: calc(100dvh - 190px); width: auto; flex-direction: row; align-items: flex-end; } .print { width: calc(var(--tall) * var(--shape)); } main { padding: 12px 0; } }
+@media (prefers-reduced-motion: reduce) { body, .wet img { transition: none; } }

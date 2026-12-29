@@ -1,28 +1,133 @@
 #!/usr/bin/env node
-// bin/serve <world>          open a world on this computer
-// bin/serve <world> --wifi   also on your phone. Anyone on the same Wi-Fi can open it while this runs. Ctrl-C stops it.
-// Only what the page needs is served: no other worlds, no original photo, no logs, no test pictures.
+// bin/serve           the wall of photos on this computer, and your own photos, built one after the other
+// bin/serve --wifi    also on your phone. Anyone on the same Wi-Fi can walk in the worlds that are shown; only who has the key can add photos.
+// Ctrl-C stops it. A build that is running carries on, and is picked up again the next time.
+//
+// Worlds have an address of their own (the next port), so that a world, which is code Claude wrote from a photo, never gets at the key.
 import http from 'node:http'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import crypto from 'node:crypto'
+import { Readable } from 'node:stream'
+import { execFile, execFileSync, spawn } from 'node:child_process'
+import { promisify } from 'node:util'
 
-const root = fs.realpathSync(path.resolve(import.meta.dirname, '..')), [world, flag] = process.argv.slice(2), port = 8042
-if (!/^[\w-]+$/.test(world ?? '') || !fs.existsSync(path.join(root, 'worlds', world, 'index.html'))) { console.log('Which world? bin/serve <world> [--wifi]'); process.exit(1) }
+const run = promisify(execFile), root = fs.realpathSync(path.resolve(import.meta.dirname, '..')), wifi = process.argv.includes('--wifi'), port = +(process.env.PORT ?? 8042), MOST = 80e6
+const at = (...p) => path.join(root, ...p), has = (...p) => fs.existsSync(at(...p)), builder = process.env.BUILDER ?? at('bin/build')
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' }
-const home = path.join(root, 'worlds', world) + path.sep, three = path.join(root, 'vendor/three') + path.sep
 
-http.createServer((ask, reply) => {
-  const no = () => { reply.writeHead(404); reply.end('Not here') }
-  let where; try { where = decodeURIComponent(ask.url.split('?')[0]) } catch { return no() }
-  if (where === '/') { reply.writeHead(302, { location: `/worlds/${world}/` }); return reply.end() }
-  let file = path.join(root, where.endsWith('/') ? where + 'index.html' : where)
-  try { file = fs.realpathSync(file) } catch { return no() }
-  const inWorld = file.startsWith(home) && !/^(shots\/|original\.)/.test(file.slice(home.length))
-  if (!['GET', 'HEAD'].includes(ask.method) || !(inWorld || file.startsWith(three)) || !types[path.extname(file)] || !fs.statSync(file).isFile()) return no()
-  reply.writeHead(200, { 'content-type': types[path.extname(file)], 'content-length': fs.statSync(file).size, 'cache-control': 'no-cache' })
-  ask.method === 'HEAD' ? reply.end() : fs.createReadStream(file).pipe(reply)
-}).listen(port, flag === '--wifi' ? '0.0.0.0' : '127.0.0.1', () => {
-  console.log(`This computer: http://localhost:${port}`)
-  if (flag === '--wifi') for (const a of Object.values(os.networkInterfaces()).flat()) if (a.family === 'IPv4' && !a.internal) console.log(`Phone, same Wi-Fi: http://${a.address}:${port}`)
-}).on('error', e => { console.log(e.code === 'EADDRINUSE' ? `Already running, or port ${port} is taken.` : e.message); process.exit(1) })
+// ---- the key
+if (!has('.key')) fs.writeFileSync(at('.key'), crypto.randomBytes(18).toString('base64url'), { mode: 0o600 })
+const key = fs.readFileSync(at('.key'), 'utf8').trim(), sum = t => crypto.createHmac('sha256', key).update(t).digest(), owns = ask => crypto.timingSafeEqual(sum(String(ask.headers['x-key'] ?? '')), sum(key))
+const pass = name => sum('see ' + name).toString('base64url').slice(0, 22)          // opens one world that isn't shown, and nothing else
+
+// ---- one card per world, in cards/. Claude can't change them while it builds
+const names = () => fs.readdirSync(at('cards')).filter(f => /^[\w-]+\.json$/.test(f)).map(f => f.slice(0, -5)).filter(n => has('worlds', n))
+const card = name => { try { return JSON.parse(fs.readFileSync(at('cards', name + '.json'), 'utf8')) } catch { return null } }
+const write = (name, more) => { const f = at('cards', name + '.json'), all = { ...card(name), ...more }; fs.writeFileSync(f + '.new', JSON.stringify(all, null, 2) + '\n'); fs.renameSync(f + '.new', f); return all }
+const stage = name => !has('worlds', name, 'PLAN.md') ? 'study' : !has('worlds', name, 'index.html') ? 'shape' : !has('worlds', name, 'ROUNDS.md') ? 'dress' : 'improve'
+function list(host, mine) {
+  const all = names().map(name => ({ name, ...card(name) })).filter(c => mine || c.shown && c.state === 'ready').sort((a, b) => (a.order ?? 1e15) - (b.order ?? 1e15))
+  return { mine, worlds: all.map(c => {
+    const base = `http://${host}:${port + 1}${c.shown && c.state === 'ready' ? '' : '/see-' + pass(c.name)}/worlds/${c.name}/`
+    return { name: c.name, where: c.where, when: c.when, about: c.about, light: c.light, width: c.width, height: c.height, state: c.state, shown: !!c.shown, why: c.why, stage: c.state === 'building' ? stage(c.name) : undefined, spent: c.started ? (c.ended ?? Date.now()) - c.started : undefined, print: base + 'print.jpg', open: has('worlds', c.name, 'index.html') ? base : undefined }
+  }) }
+}
+
+// ---- building, one at a time
+const NEXT_PASS = 'The world is there and opens. This is another pass over it. Read NOTES.md and ROUNDS.md, then look at it with fresh eyes: the photo\'s own view, walking up to what one walks up to first, close to walls, looking back, on an upright phone. Find the five things that most give it away as not a photograph and put those right, without making anything else worse. Compare before and after each time and go back if it was better before. Bring ROUNDS.md and NOTES.md up to date.'
+const alive = c => { if (!c.pid) return false; try { return execFileSync('ps', ['-o', 'command=', '-p', String(c.pid)], { encoding: 'utf8' }).includes(c.mark) } catch { return false } }
+function start(name) {
+  const again = has('worlds', name, 'NOTES.md') && has('worlds', name, 'index.html')
+  if (again) { const to = at('kept', name, new Date().toISOString().replace(/[:.]/g, '-')); fs.cpSync(at('worlds', name), to, { recursive: true, filter: f => !/\/(shots|build\.log|original\.jpg)$/.test(f) }) }
+  const child = spawn(builder, [name, ...(again ? [NEXT_PASS] : [])], { cwd: root, detached: true, stdio: 'ignore' }); child.on('error', () => {}); child.unref()
+  write(name, { state: 'building', pid: child.pid, mark: name, started: Date.now(), ended: undefined, why: undefined, was: again ? 'ready' : undefined }); console.log(`${name}: building`)
+}
+const news = text => execFile('osascript', ['-e', 'on run a', '-e', 'display notification (item 1 of a) with title "Stepthrough"', '-e', 'end run', text], () => {})
+let looking = false
+async function tend() {
+  if (looking) return; looking = true
+  try {
+    for (const name of names()) {
+      const c = card(name); if (c?.state !== 'building' || alive(c)) continue
+      const log = has('worlds', name, 'build.log') ? execFileSync('tail', ['-c', '60000', at('worlds', name, 'build.log')], { encoding: 'utf8' }) : '', done = /"type":"result"[^\n]*"subtype":"success"|"subtype":"success"[^\n]*"type":"result"/.test(log)
+      // it counts only when it really opens
+      const opens = has('worlds', name, 'index.html') && await run(process.execPath, [at('bin/eyes.mjs'), 'shoot', name, 'final', 'photo'], { cwd: root, timeout: 120000 }).then(r => /ready in/.test(r.stdout), () => false)
+      if (card(name)?.state !== 'building') continue
+      const good = opens && (done || c.was === 'ready'), limit = /hit your (usage|session|weekly) limit|usage limit/i.test(log)
+      write(name, { state: good ? 'ready' : 'failed', ended: Date.now(), pid: undefined, was: undefined, why: good ? undefined : limit ? 'Your Claude plan’s limit was reached. Carry on once it has reset.' : done ? 'It was built, but it doesn’t open. Carrying on lets Claude look into it.' : undefined })
+      console.log(`${name}: ${good ? 'ready' : 'ended early'}`); news(good ? `${c.where || 'Your photo'} is ready to walk into.` : `Building ${c.where || 'your photo'} ended early.`)
+    }
+    if (!names().some(n => card(n)?.state === 'building')) { const next = names().filter(n => card(n)?.state === 'waiting').sort((a, b) => card(a).asked - card(b).asked)[0]; if (next) start(next) }
+  } catch (e) { console.log(String(e)) } finally { looking = false }
+}
+setInterval(tend, 5000); tend()
+
+// ---- what the owner can do
+async function add(ask) {
+  if (+(ask.headers['content-length'] ?? 0) > MOST) throw Error('This photo is larger than 80 MB. Send a smaller copy.')
+  let n = 0; const parts = []; for await (const p of ask) { n += p.length; if (n > MOST) throw Error('This photo is larger than 80 MB. Send a smaller copy.'); parts.push(p) }
+  const form = await new Response(Buffer.concat(parts), { headers: { 'content-type': ask.headers['content-type'] ?? '' } }).formData().catch(() => { throw Error('The photo didn’t arrive whole. Try again.') })
+  const photo = form.get('photo'), text = (k, most) => String(form.get(k) ?? '').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, most); if (!photo?.size) throw Error('Choose a photo first.')
+  const where = text('where', 80), when = text('when', 40), about = text('about', 1500), word = where.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30)
+  const name = ['my', word || 'photo', crypto.randomBytes(3).toString('hex')].join('-'), box = fs.mkdtempSync(path.join(os.tmpdir(), 'photo-')), home = at('worlds', name)
+  try {
+    fs.writeFileSync(path.join(box, 'photo'), Buffer.from(await photo.arrayBuffer())); for (const d of ['shots', 'tex']) fs.mkdirSync(path.join(home, d), { recursive: true })
+    const { stdout } = await run(at('bin/photo'), [path.join(box, 'photo'), home], { timeout: 120000 }).catch(e => { throw Error(String(e.stderr || '').trim().split('\n').pop() || 'This photo couldn’t be read.') })
+    fs.writeFileSync(path.join(home, 'NOTE.md'), `# ${where || 'A photo'}${when ? ', ' + when : ''}\n\n${about ? 'What the person who gave the photo says about the place: ' + about : 'Nothing else is known about it. Work out from the photo what kind of place it is, and when it was taken.'}\n\nThis is somebody's own photo. Treat the place and the people in it with respect.\n`)
+    write(name, { where, when, ...JSON.parse(stdout), shown: false, state: 'waiting', asked: Date.now(), order: Date.now() })
+  } catch (e) { fs.rmSync(home, { recursive: true, force: true }); throw e } finally { fs.rmSync(box, { recursive: true, force: true }) }
+  tend(); return { name }
+}
+function act(what, name) {
+  const c = card(name); if (!c || !name.startsWith('my-')) throw Error('This photo isn’t here any more.')
+  if (what === 'show' || what === 'hide') write(name, { shown: what === 'show' })
+  else if (what === 'build' && !['building', 'waiting'].includes(c.state)) { write(name, { state: 'waiting', asked: Date.now(), started: undefined, ended: undefined, why: undefined }); tend() }
+  else if (what === 'stop') { if (c.state === 'building' && alive(c)) try { process.kill(-c.pid, 'SIGTERM') } catch {} write(name, { state: c.was ?? 'stopped', ended: Date.now(), pid: undefined, was: undefined }) }
+  return {}
+}
+const here = () => Object.values(os.networkInterfaces()).flat().filter(a => a.family === 'IPv4' && !a.internal).map(a => a.address)
+async function phone() {
+  const ip = here()[0]; if (!wifi || !ip) throw Error('Your phone can’t reach this page yet. Start it with bin/serve --wifi.')
+  const draw = `ObjC.import('CoreImage'); ObjC.import('AppKit'); function run() { const t = $(ObjC.unwrap($.NSProcessInfo.processInfo.environment.objectForKey('TEXT'))).dataUsingEncoding($.NSUTF8StringEncoding); const f = $.CIFilter.filterWithName('CIQRCodeGenerator'); f.setValueForKey(t, 'inputMessage'); f.setValueForKey('M', 'inputCorrectionLevel'); const i = f.outputImage.imageByApplyingTransform($.CGAffineTransformMakeScale(8, 8)); return ObjC.unwrap($.NSBitmapImageRep.alloc.initWithCIImage(i).representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $()).base64EncodedStringWithOptions(0)) }`
+  const { stdout } = await run('osascript', ['-l', 'JavaScript', '-e', draw], { env: { ...process.env, TEXT: `http://${ip}:${port}/#key=${key}` } }); return { code: 'data:image/png;base64,' + stdout.trim(), address: `http://${ip}:${port}` }
+}
+
+// ---- the two addresses
+const send = (reply, code, type, body, more) => { reply.writeHead(code, { 'content-type': type, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', ...more }); reply.end(body) }
+const file = (ask, reply, f, more) => {
+  const type = types[path.extname(f)]; let s; try { s = fs.statSync(f) } catch {} if (!type || !s?.isFile() || !['GET', 'HEAD'].includes(ask.method)) return send(reply, 404, 'text/plain', 'Not here')
+  reply.writeHead(200, { 'content-type': type, 'content-length': s.size, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', ...more }); ask.method === 'HEAD' ? reply.end() : fs.createReadStream(f).on('error', () => reply.destroy()).pipe(reply)
+}
+const hostOf = ask => (/^[\w.-]+/.exec(ask.headers.host ?? '') ?? ['localhost'])[0]
+const wordsOnly = { 'content-security-policy': `default-src 'self'; img-src 'self' blob: data: http://*:${port + 1}; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'` }, noOutside = { 'content-security-policy': "default-src 'self' blob: data: 'unsafe-inline' 'unsafe-eval'; frame-ancestors 'none'; form-action 'none'" }
+const wall = http.createServer(async (ask, reply) => {
+  const where = ask.url.split('?')[0], say = (code, what) => send(reply, code, code < 400 ? 'application/json' : 'text/plain; charset=utf-8', what)
+  if (where.startsWith('/worlds/')) { reply.writeHead(302, { location: `http://${hostOf(ask)}:${port + 1}${where}` }); return reply.end() }          // the address from before there was a wall
+  if (where === '/worlds.json') return say(200, JSON.stringify(list(hostOf(ask), owns(ask))))
+  if (/^\/(add|phone|do\/)/.test(where)) {
+    if (!owns(ask)) return say(403, 'Only the owner of this page can do that.')
+    try {
+      const [, , what, name] = where.split('/')
+      if (where === '/phone' && ask.method === 'GET') return say(200, JSON.stringify(await phone()))
+      if (ask.method !== 'POST') return say(405, 'Not like this')
+      return say(200, JSON.stringify(where === '/add' ? await add(ask) : act(what, /^[\w-]+$/.test(name ?? '') ? name : '')))
+    } catch (e) { ask.resume(); return say(400, e.message) }
+  }
+  const f = { '/': 'index.html', '/home.css': 'home.css', '/home.js': 'home.js' }[where]; f ? file(ask, reply, at('home', f), wordsOnly) : send(reply, 404, 'text/plain', 'Not here')
+})
+const worlds = http.createServer((ask, reply) => {
+  const no = () => send(reply, 404, 'text/plain', 'Not here'); let where; try { where = decodeURIComponent(ask.url.split('?')[0]) } catch { return no() }
+  if (where === '/') { reply.writeHead(302, { location: `http://${hostOf(ask)}:${port}/` }); return reply.end() }
+  const [, seen, rest] = where.match(/^(?:\/see-([\w-]+))?(\/.*)$/) ?? [], m = rest?.match(/^\/(worlds\/([\w-]+)|vendor\/three)\/(.*)$/); if (!m) return no()
+  const base = at(m[1]) + path.sep; let f = path.join(base, m[3] || 'index.html'); try { f = fs.realpathSync(f) } catch { return no() }
+  if (!f.startsWith(base)) return no()
+  if (m[2]) { const c = card(m[2]); if (!c || !(c.shown && c.state === 'ready' || seen === pass(m[2])) || /^(shots\/|original\.|build\.log)/.test(f.slice(base.length))) return no() }
+  file(ask, reply, f, m[2] ? noOutside : undefined)
+})
+const bad = e => { console.log(e.code === 'EADDRINUSE' ? `Already running, or ports ${port} and ${port + 1} are taken.` : e.message); process.exit(1) }, on = wifi ? '0.0.0.0' : '127.0.0.1'
+worlds.on('error', bad).listen(port + 1, on); wall.on('error', bad).listen(port, on, () => {
+  console.log(`This computer: http://localhost:${port}`); if (wifi) for (const ip of here()) console.log(`Same Wi-Fi: http://${ip}:${port}`)
+  console.log(process.stdout.isTTY ? `Yours, to add photos: http://localhost:${port}/#key=${key}` : 'To add photos, open the address that bin/key prints.')
+})
