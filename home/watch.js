@@ -9,7 +9,7 @@
   addEventListener('unhandledrejection', e => put('error', { text: String(e.reason?.stack ?? e.reason).slice(0, 300) }))
   for (const k of ['error', 'warn']) { const was = console[k]; console[k] = (...a) => { put(k, { text: a.join(' ').slice(0, 300) }); was.apply(console, a) } }
   addEventListener('webglcontextlost', () => { put('graphics lost'); send() }, true)
-  let sound = 'none'; addEventListener('sound', e => { sound = e.detail; put('sound', { text: sound }) })          // home/ears.js says so
+  let sound = 'none'; addEventListener('sound', e => { sound = e.detail; put('sound', { text: sound }) }); addEventListener('soundask', () => put('sound', { text: 'asked for a tap' }))          // home/ears.js says so
   let last = 0, since = 0, n = 0, slow = 0, worst = 0, ready = false
   const sum = () => { if (n > 20) { const w = window.world?.where?.() ?? {}; put('ran', { fps: Math.round(n * 1000 / (last - since)), slow, worst: Math.round(worst), x: w.x, z: w.z, yaw: w.yaw, sound }) } n = slow = worst = 0; since = last }
   requestAnimationFrame(function tick(now) {

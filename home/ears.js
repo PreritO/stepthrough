@@ -9,7 +9,7 @@
     if (ctx.state !== 'suspended' || document.hidden) return
     line = document.createElement('div'); line.textContent = matchMedia('(pointer: coarse)').matches ? 'Tap once for sound' : 'Click once for sound'
     line.style.cssText = 'position:fixed;z-index:9;left:0;right:0;bottom:max(7vh,calc(env(safe-area-inset-bottom,0px) + 14px));text-align:center;font:15px Georgia,serif;color:#fff;text-shadow:0 1px 5px rgba(0,0,0,.6);opacity:0;transition:opacity .8s;pointer-events:none'
-    document.body.append(line); requestAnimationFrame(() => requestAnimationFrame(() => { if (line) line.style.opacity = 1 })); setTimeout(hush, 12000)
+    dispatchEvent(new Event('soundask')); document.body.append(line); requestAnimationFrame(() => requestAnimationFrame(() => { if (line) line.style.opacity = 1 })); setTimeout(hush, 12000)
   }
   window.AudioContext = class extends Own {
     constructor(...a) { super(...a); if (ctx) return; ctx = this; tell(this.state); this.addEventListener('statechange', () => { tell(this.state); if (this.state === 'running') hush() }); setTimeout(ask, 2500) }
