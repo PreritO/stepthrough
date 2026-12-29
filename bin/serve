@@ -100,6 +100,17 @@ const file = (ask, reply, f, more) => {
   const type = types[path.extname(f)]; let s; try { s = fs.statSync(f) } catch {} if (!type || !s?.isFile() || !['GET', 'HEAD'].includes(ask.method)) return send(reply, 404, 'text/plain', 'Not here')
   reply.writeHead(200, { 'content-type': type, 'content-length': s.size, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', ...more }); ask.method === 'HEAD' ? reply.end() : fs.createReadStream(f).on('error', () => reply.destroy()).pipe(reply)
 }
+// a world's page, with the few lines in it that note how the visit went (home/watch.js)
+const page = (ask, reply, f, more) => { let t; try { t = fs.readFileSync(f, 'utf8') } catch { return send(reply, 404, 'text/plain', 'Not here') } send(reply, 200, types['.html'], ask.method === 'HEAD' ? '' : t.replace(/<head>/i, '<head><script src="/watch.js"></script>'), more) }
+function visit(ask, reply) {
+  let t = ''; ask.setEncoding('utf8').on('data', d => { t += d; if (t.length > 65536) ask.destroy() }).on('end', () => {
+    const f = at('visits', new Date().toISOString().slice(0, 10) + '.jsonl')
+    try {
+      const lines = JSON.parse(t).filter(l => l && typeof l === 'object' && card(String(l.name).replace(/[^\w-]/g, ''))).slice(0, 200); fs.mkdirSync(at('visits'), { recursive: true })
+      if (lines.length && (!fs.existsSync(f) || fs.statSync(f).size < 2e7)) fs.appendFileSync(f, lines.map(l => JSON.stringify({ time: new Date().toISOString(), ...l }) + '\n').join(''))
+    } catch {} send(reply, 204, 'text/plain')
+  })
+}
 const hostOf = ask => (/^[\w.-]+/.exec(ask.headers.host ?? '') ?? ['localhost'])[0]
 const wordsOnly = { 'content-security-policy': `default-src 'self'; img-src 'self' blob: data: http://*:${port + 1}; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'` }, noOutside = { 'content-security-policy': "default-src 'self' blob: data: 'unsafe-inline' 'unsafe-eval'; frame-ancestors 'none'; form-action 'none'" }
 const wall = http.createServer(async (ask, reply) => {
@@ -120,11 +131,12 @@ const wall = http.createServer(async (ask, reply) => {
 const worlds = http.createServer((ask, reply) => {
   const no = () => send(reply, 404, 'text/plain', 'Not here'); let where; try { where = decodeURIComponent(ask.url.split('?')[0]) } catch { return no() }
   if (where === '/') { reply.writeHead(302, { location: `http://${hostOf(ask)}:${port}/` }); return reply.end() }
+  if (where === '/watch.js') return file(ask, reply, at('home', 'watch.js')); if (where === '/visit' && ask.method === 'POST') return visit(ask, reply)
   const [, seen, rest] = where.match(/^(?:\/see-([\w-]+))?(\/.*)$/) ?? [], m = rest?.match(/^\/(worlds\/([\w-]+)|vendor\/three)\/(.*)$/); if (!m) return no()
   const base = at(m[1]) + path.sep; let f = path.join(base, m[3] || 'index.html'); try { f = fs.realpathSync(f) } catch { return no() }
   if (!f.startsWith(base)) return no()
   if (m[2]) { const c = card(m[2]); if (!c || !(c.shown && c.state === 'ready' || seen === pass(m[2])) || /^(shots\/|original\.|build\.log)/.test(f.slice(base.length))) return no() }
-  file(ask, reply, f, m[2] ? noOutside : undefined)
+  m[2] && f === base + 'index.html' ? page(ask, reply, f, noOutside) : file(ask, reply, f, m[2] ? noOutside : undefined)
 })
 const bad = e => { console.log(e.code === 'EADDRINUSE' ? `Already running, or ports ${port} and ${port + 1} are taken.` : e.message); process.exit(1) }, on = wifi ? '0.0.0.0' : '127.0.0.1'
 worlds.on('error', bad).listen(port + 1, on); wall.on('error', bad).listen(port, on, () => {

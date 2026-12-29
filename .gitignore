@@ -5,6 +5,7 @@ worlds/*/original.jpg
 worlds/my-*/
 cards/my-*
 kept/
+visits/
 tools/
 .key
 node_modules/
